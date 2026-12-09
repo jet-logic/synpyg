@@ -149,6 +149,37 @@ class Grouping(Base):
         self.insert_before(before, layer)
         return layer
 
+    def add_svg(
+        self,
+        source,
+        *args,
+        before: Base | None = None,
+        fps: float = 24.0,
+        **kwargs,
+    ):
+        """Import an SVG into a new nested group layer.
+
+        ``source`` accepts the same inputs as :func:`synpyg.svg.parse_svg`:
+        SVG text/bytes, a filesystem path, a file-like object, or an XML
+        element. The imported document is kept in its own canvas, preserving
+        its dimensions and view box. The returned value is the new
+        :class:`~synpyg.layer.GroupLayer`.
+
+        Positional arguments and keyword arguments other than ``before`` and
+        ``fps`` are passed to :class:`~synpyg.layer.GroupLayer` (for example,
+        the group's description).
+        """
+        from .svg import parse_svg
+
+        if "canvas" in kwargs:
+            raise TypeError(
+                "add_svg creates its canvas from source; do not pass canvas"
+            )
+        canvas = parse_svg(source, fps=fps)
+        return self.add_group_layer(
+            *args, before=before, canvas=canvas, **kwargs
+        )
+
     def add_linear_gradient_layer(self, *args, before: Base | None = None, **kwargs):
         from .layer import LinearGradientLayer
 

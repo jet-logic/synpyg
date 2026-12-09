@@ -11,6 +11,7 @@ from .xmlio import (
     register_layer,
     registered_layers,
 )
+from .svg import SVGParseError, UnsupportedSVGElementError, load_svg, parse_svg
 
 __all__ = [
     "Canvas",
@@ -23,4 +24,8 @@ __all__ = [
     "parse_sif",
     "register_layer",
     "registered_layers",
+    "SVGParseError",
+    "UnsupportedSVGElementError",
+    "load_svg",
+    "parse_svg",
 ]
