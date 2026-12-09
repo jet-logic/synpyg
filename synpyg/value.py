@@ -259,8 +259,104 @@ class Gradient(Value):
     def stops(self):
         return self.data
 
+    @staticmethod
+    def _sample_stops(
+        stops: tuple[tuple[float, Color], ...],
+        left: int,
+        right: int,
+        position: float,
+    ) -> Color:
+        """Sample a sorted stop list between two already-known neighbors."""
+        left_pos, left_color = stops[left]
+        right_pos, right_color = stops[right]
+        distance = right_pos - left_pos
+        if distance <= 0.0:
+            return left_color
+        fraction = (position - left_pos) / distance
+        if fraction <= 0.0:
+            return left_color
+        if fraction >= 1.0:
+            return right_color
+        return Color.as_kind().interpolate(left_color, right_color, fraction)
+
     def interpolate(self, other: "Gradient", amount: float) -> "Gradient":
-        raise TypeError("Gradient interpolation is not implemented yet")
+        """Linearly interpolate two gradients across their combined stop positions.
+
+        A gradient's stops need not line up with the other gradient's stops.
+        The result uses the combined stop positions; where one gradient has
+        no stop at a position, its color is sampled between the surrounding
+        stops. A one-stop gradient is treated as a constant color, so its
+        stored position is ignored. Repeated positions are retained so hard
+        color transitions are not silently flattened.
+
+        An empty gradient is treated as transparent black for interpolation.
+        Interpolation amounts outside ``[0, 1]`` extrapolate, matching the
+        scalar and tuple value kinds.
+        """
+        other = type(self).coerce(other)
+        amount = kinds.Number.coerce(amount, name="gradient interpolation amount")
+
+        if not self.stops and not other.stops:
+            return type(self)()
+
+        transparent = Color((0.0, 0.0, 0.0, 0.0))
+        start = self.stops or ((0.0, transparent),)
+        end = other.stops or ((0.0, transparent),)
+
+        # A one-stop gradient is a constant color, so its stored position is
+        # not meaningful. Keep only the other gradient's stop positions.
+        if len(start) == 1:
+            constant = start[0][1]
+            return type(self)(
+                (pos, Color.as_kind().interpolate(constant, color, amount))
+                for pos, color in end
+            )
+        if len(end) == 1:
+            constant = end[0][1]
+            return type(self)(
+                (pos, Color.as_kind().interpolate(color, constant, amount))
+                for pos, color in start
+            )
+
+        blended = []
+        i = j = 0
+        last_start = last_end = 0
+        while i < len(start) or j < len(end):
+            if i == len(start):
+                pos, end_color = end[j]
+                start_color = self._sample_stops(
+                    start, last_start, last_start, pos
+                )
+                last_end = j
+                j += 1
+            elif j == len(end):
+                pos, start_color = start[i]
+                end_color = self._sample_stops(end, last_end, last_end, pos)
+                last_start = i
+                i += 1
+            elif start[i][0] < end[j][0]:
+                pos, start_color = start[i]
+                end_color = self._sample_stops(end, last_end, j, pos)
+                last_start = i
+                i += 1
+            elif end[j][0] < start[i][0]:
+                pos, end_color = end[j]
+                start_color = self._sample_stops(start, last_start, i, pos)
+                last_end = j
+                j += 1
+            else:
+                pos = start[i][0]
+                start_color = start[i][1]
+                end_color = end[j][1]
+                last_start = i
+                last_end = j
+                i += 1
+                j += 1
+
+            color = Color.as_kind().interpolate(start_color, end_color, amount)
+            blended.append((pos, color))
+
+        return type(self)(blended)
 
     def to_xml_element(self, et):
         element = et.Element(self.tag, self._xml_attrs())

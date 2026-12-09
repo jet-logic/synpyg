@@ -1,3 +1,5 @@
+from copy import deepcopy
+
 from .attrs import FloatAttr, InterpolationAttr, StringAttr, StringEnumAttr, TimeAttr
 from .ref import Ref
 from .timeutil import tosec
@@ -116,6 +118,66 @@ def _latest(waypoints: list[Waypoint]) -> Waypoint:
     return max(reversed(waypoints), key=lambda wp: wp.time)
 
 
+def _clone_value_without_identity(value: Value) -> Value:
+    """Clone a value tree for a synthetic waypoint without copying XML identity.
+
+    A hold waypoint is a second occurrence of the same value, not a second
+    declaration of the same XML node. Copy the value tree so the waypoints do
+    not share mutable state, preserve any nested ``Ref`` objects (and their
+    targets), and remove ``id``/``guid`` attributes from the copied tree.
+    """
+    memo = {}
+
+    def preserve_refs(obj, seen):
+        oid = id(obj)
+        if oid in seen:
+            return
+        seen.add(oid)
+        if isinstance(obj, Ref):
+            memo[oid] = obj
+            return
+        if isinstance(obj, dict):
+            children = obj.values()
+        elif isinstance(obj, (tuple, list, set, frozenset)):
+            children = obj
+        else:
+            attrs = getattr(obj, "__dict__", None)
+            children = attrs.values() if attrs is not None else ()
+        for child in children:
+            preserve_refs(child, seen)
+
+    preserve_refs(value, set())
+    clone = deepcopy(value, memo)
+
+    def clear_identity(obj, seen):
+        oid = id(obj)
+        if oid in seen:
+            return
+        seen.add(oid)
+        if isinstance(obj, Ref):
+            return
+        if isinstance(obj, dict):
+            children = obj.values()
+        elif isinstance(obj, (tuple, list, set, frozenset)):
+            children = obj
+        else:
+            attrs = getattr(obj, "__dict__", None)
+            if attrs is None:
+                return
+            attrs.pop("id", None)
+            attrs.pop("guid", None)
+            extra = attrs.get("_extra_xml_attrs")
+            if isinstance(extra, dict):
+                extra.pop("id", None)
+                extra.pop("guid", None)
+            children = attrs.values()
+        for child in children:
+            clear_identity(child, seen)
+
+    clear_identity(clone, set())
+    return clone
+
+
 class Animated(WithFields):
     kind: ValueKind
 
@@ -163,10 +225,12 @@ class Animated(WithFields):
             raise TypeError(
                 f"waypoints must hold Waypoint objects, got {type(w).__name__}"
             )
+        if "time" not in w.__dict__:
+            raise ValueError("Waypoint has no time")
         value = w.__dict__.get("value")
         if value is None:
             return  # Waypoint.to_xml_element reports the missing value
-        at = w.__dict__.get("time")
+        at = w.__dict__["time"]
         if isinstance(value, Ref):
             try:
                 value.check_kind(self.kind)
@@ -183,12 +247,13 @@ class Animated(WithFields):
         # anything else is reported by Waypoint.to_xml_element
 
     def to_xml_element(self, et):
-        for w in self.waypoints:  # the list is public, so don't trust it
-            self._check_waypoint(w)
+        # Validate before serialization: the waypoint list is public and can
+        # contain hand-built or otherwise malformed entries.
+        waypoints = self._ordered_waypoints()
         attrs = {"type": self.kind.tag, **self._xml_attrs()}
         element = et.Element("animated", attrs)
 
-        for child in self._ordered_waypoints():
+        for child in waypoints:
             element.append(child.to_xml_element(et))
 
         return element
@@ -231,7 +296,12 @@ class Animated(WithFields):
                     if earlier:
                         hold = Waypoint()
                         hold.time = start
-                        hold.value = _latest(earlier).value
+                        previous_value = _latest(earlier).value
+                        hold.value = (
+                            _clone_value_without_identity(previous_value)
+                            if isinstance(previous_value, Value)
+                            else previous_value
+                        )
 
         merge = None  # an existing waypoint at the same time absorbs this one
         if add:
@@ -257,6 +327,10 @@ class Animated(WithFields):
         return self
 
     def _ordered_waypoints(self) -> list[Waypoint]:
+        # Validate before sorting: a waypoint inserted through the public list
+        # may be missing its required time attribute.
+        for waypoint in self.waypoints:
+            self._check_waypoint(waypoint)
         return sorted(self.waypoints, key=lambda w: w.time)  # stable
 
     def at(self, time: float) -> Value:
@@ -277,11 +351,9 @@ class Animated(WithFields):
             if not waypoints:
                 raise ValueError("cannot evaluate an animation with no waypoints")
 
-            # Validate direct edits to the public waypoint list as well.
+            # Validate that every waypoint has a value; time and kind checks
+            # were performed before sorting in _ordered_waypoints().
             for waypoint in waypoints:
-                self._check_waypoint(waypoint)
-                if "time" not in waypoint.__dict__:
-                    raise ValueError("animation contains a waypoint with no time")
                 if "value" not in waypoint.__dict__:
                     raise ValueError(
                         f"animation contains a waypoint with no value "

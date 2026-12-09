@@ -89,7 +89,6 @@ class ConfirmedBugs(unittest.TestCase):
 
     # B2 -- the synthetic "hold" waypoint copies id/guid ------------------------
 
-    @expectedFailure
     def test_b2_hold_waypoint_does_not_duplicate_exported_id_or_guid(self):
         a = Animated(Real)
         a.add_keyframe(0, Real(1.0, id="keep", guid="G-1"))
@@ -115,7 +114,6 @@ class ConfirmedBugs(unittest.TestCase):
 
     # B4 -- hand-built waypoint without a time ----------------------------------
 
-    @expectedFailure
     def test_b4_timeless_waypoint_in_list_reports_value_error(self):
         """_check_waypoint validates value/kind but not time; the sort in
         _ordered_waypoints then raises a bare AttributeError. Every other
