@@ -196,14 +196,29 @@ def Seq(
     delay: Optional[float] = None,
     dur: Optional[float] = None,
 ) -> Proxy:
+    """Run child actions in sequence.
+
+    If a child raises, previously completed children remain applied, later
+    children are skipped, and the exception propagates. No rollback occurs.
+    """
     return lambda track: SeqA(track, *args, stagger=stagger, delay=delay, dur=dur)
 
 
 def Par(*args: Proxy, dur: Optional[float] = None) -> Proxy:
+    """Run child actions from the same start time.
+
+    Finalizers run in declaration order. If one raises, prior mutations
+    remain, later finalizers are skipped, and the exception propagates.
+    No rollback occurs.
+    """
     return lambda track: ParA(track, *args, dur=dur)
 
 
 def ParE(*args: Proxy, dur: Optional[float] = None) -> Proxy:
+    """Run parallel child actions with a shared end time.
+
+    Failure behavior is the same as :func:`Par`.
+    """
     return lambda track: ParA(track, *args, dur=dur, end=True)
 
 
@@ -218,6 +233,12 @@ def To(
     dur: Optional[float] = None,
     **kwargs,
 ) -> Proxy:
+    """Create a keyframe action for one or more targets.
+
+    Multiple targets are updated in order. If a later target raises, earlier
+    targets remain modified, later targets are skipped, and the exception
+    propagates. No rollback occurs.
+    """
     _check_targets(prop)
     _check_to_kwargs(kwargs)
     return lambda track: ToA(track, prop, v, dur, **kwargs)
@@ -229,6 +250,10 @@ def Add(
     dur: Optional[float] = None,
     **kwargs,
 ) -> Proxy:
+    """Create an additive keyframe action.
+
+    Failure behavior is the same as :func:`To`.
+    """
     _check_targets(prop)
     _check_to_kwargs(kwargs, _RESERVED_TO_KWARGS + ("add",))
     return lambda track: AddA(track, prop, v, dur, **kwargs)

@@ -35,12 +35,27 @@ class Track:
         return self
 
     def feed(self, cur: "Resolver"):
+        """Resolve and run an action at the current track time.
+
+        The track clock advances only after the action's finalizer returns
+        normally. Finalizers are not transactional: if one raises after
+        mutating targets, those mutations remain, but this call does not
+        commit the new track time.
+        """
         s, e, f = cur(self.current_time, self.current_time, self.hint_dur)
-        if not e - s >= 0:  # also catches NaN
-            raise ValueError(f"Invalid duration {e - s}")
-        # Validate the new track time before running the finalizer: a failed
-        # action must not emit keyframes or partially mutate its target.
-        new_time = add_time(self.current_time, e - s)
+        duration = e - s
+        if not duration >= 0:  # also catches NaN
+            raise ValueError(f"Invalid duration {duration}")
+        # Check the new track time before running the finalizer, so invalid
+        # computed times fail before keyframes are applied. A failure during
+        # finalization can still leave earlier target mutations in place.
+        # Keep the exact current time for instant actions; add_time() snaps
+        # nonzero advances to the track's time grid.
+        new_time = (
+            self.current_time
+            if duration == 0
+            else add_time(self.current_time, duration)
+        )
         f(self, s, e)
         self.current_time = new_time
         return self
