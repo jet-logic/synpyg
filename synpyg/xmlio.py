@@ -32,10 +32,14 @@ from .layer import (
     RadialGradientLayer,
     RectangleLayer,
     RegionLayer,
+    RotateLayer,
     SolidColorLayer,
     SpiralGradientLayer,
     StarLayer,
+    StretchLayer,
     TextLayer,
+    TranslateLayer,
+    ZoomLayer,
 )
 from .ref import Ref
 from .timeutil import tosec
@@ -99,6 +103,10 @@ _LAYER_TYPES: dict[str, type[Layer]] = {
     "spiral_gradient": SpiralGradientLayer,
     "advanced_outline": AdvancedOutlineLayer,
     "motion_blur": MotionBlurLayer,
+    "translate": TranslateLayer,
+    "rotate": RotateLayer,
+    "zoom": ZoomLayer,
+    "stretch": StretchLayer,
     "group": GroupLayer,
     # Synfig has used this spelling in some files/builds. The XML spelling is
     # retained on the instance so saving does not rewrite it to "group".

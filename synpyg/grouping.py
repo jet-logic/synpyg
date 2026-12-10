@@ -300,6 +300,38 @@ class Grouping(Base):
         self.insert_before(before, layer)
         return layer
 
+    def add_translate_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import TranslateLayer
+
+        layer = TranslateLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_rotate_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import RotateLayer
+
+        layer = RotateLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_zoom_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import ZoomLayer
+
+        layer = ZoomLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_scale_layer(self, *args, before: Base | None = None, **kwargs):
+        """Alias for :meth:`add_zoom_layer` (the UI label is Scale)."""
+        return self.add_zoom_layer(*args, before=before, **kwargs)
+
+    def add_stretch_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import StretchLayer
+
+        layer = StretchLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
     def add_external_canvas_layer(
         self, use: str, *args, before: Base | None = None, **kwargs
     ):
