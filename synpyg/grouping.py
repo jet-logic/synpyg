@@ -107,6 +107,13 @@ class Grouping(Base):
         self.insert_before(before, layer)
         return layer
 
+    def add_text_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import TextLayer
+
+        layer = TextLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
     def add_circle_layer(self, *args, before: Base | None = None, **kwargs):
         from .layer import CircleLayer
 

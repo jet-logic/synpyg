@@ -13,6 +13,7 @@ from .value import (
     Vector,
     Boolean,
     Spline,
+    String,
     Transformation,
     WidthPointList,
 )
@@ -69,6 +70,59 @@ class SolidColorLayer(Layer):
 
     def __init__(self, desc="", **kwargs):
         super().__init__("solid_color", version="0.1", desc=desc, **kwargs)
+
+class TextLayer(Layer):
+    """Synfig's FreeType text layer.
+
+    Integer-valued style, weight, and direction parameters use Synfig's
+    native enum values. ``pos`` is accepted as a legacy XML alias for
+    ``origin`` when loading older SIF files.
+    """
+
+    PARAM_ALIASES = {"pos": "origin"}
+
+    text = Param(String)
+    color = Param(Color)
+    family = Param(String)
+    style = Param(Integer)
+    weight = Param(Integer)
+    direction = Param(Integer)
+    compress = Param(Real)
+    vcompress = Param(Real)
+    size = Param(Vector)
+    orient = Param(Vector)
+    origin = Param(Vector)
+    use_kerning = Param(Boolean)
+    grid_fit = Param(Boolean)
+    invert = Param(Boolean)
+    # Hidden legacy/internal parameter retained by Synfig's text layer.
+    font = Param(String)
+
+    STYLE_NORMAL = 0
+    STYLE_OBLIQUE = 1
+    STYLE_ITALIC = 2
+
+    WEIGHT_THIN = 100
+    WEIGHT_ULTRALIGHT = 200
+    WEIGHT_LIGHT = 300
+    WEIGHT_SEMILIGHT = 350
+    WEIGHT_BOOK = 380
+    WEIGHT_NORMAL = 400
+    WEIGHT_MEDIUM = 500
+    WEIGHT_SEMIBOLD = 600
+    WEIGHT_BOLD = 700
+    WEIGHT_ULTRABOLD = 800
+    WEIGHT_HEAVY = 900
+    WEIGHT_ULTRAHEAVY = 1000
+
+    DIRECTION_AUTO = 0
+    DIRECTION_LTR = 1
+    DIRECTION_RTL = 2
+
+    def __init__(self, desc="", *, text: str | None = None, **kwargs):
+        super().__init__("text", version="0.5", desc=desc, **kwargs)
+        if text is not None:
+            self.text = text
 
 
 class CircleLayer(Layer):

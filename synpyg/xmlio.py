@@ -32,6 +32,7 @@ from .layer import (
     RegionLayer,
     SolidColorLayer,
     SpiralGradientLayer,
+    TextLayer,
 )
 from .ref import Ref
 from .timeutil import tosec
@@ -81,6 +82,7 @@ class UnsupportedValueError(SIFParseError):
 
 _LAYER_TYPES: dict[str, type[Layer]] = {
     "solid_color": SolidColorLayer,
+    "text": TextLayer,
     "circle": CircleLayer,
     "rectangle": RectangleLayer,
     "region": RegionLayer,
@@ -696,6 +698,8 @@ def _parse_layer(element: ET.Element, *, fps: float, where: str) -> Layer:
         layer._extra_xml_attrs = extra_attrs
 
     seen_params: set[str] = set()
+    seen_param_fields: set[str] = set()
+    param_aliases = getattr(layer_class, "PARAM_ALIASES", {})
     raw_index = 0
     for index, param_element in enumerate(element):
         param_where = f"{where}/param[{index + 1}]"
@@ -708,7 +712,16 @@ def _parse_layer(element: ET.Element, *, fps: float, where: str) -> Layer:
             raise SIFParseError(f"{param_where}: duplicate parameter {name!r}")
         seen_params.add(name)
 
-        field_info = param_fields.get(name)
+        field_info = param_fields.get(param_aliases.get(name, name))
+        if field_info is not None:
+            py_name = field_info[0]
+            if py_name in seen_param_fields:
+                canonical_name = field_info[1].ctx.get("name") or py_name
+                raise SIFParseError(
+                    f"{param_where}: duplicate parameter {canonical_name!r}"
+                )
+            seen_param_fields.add(py_name)
+
         if field_info is None:
             # Unknown params are kept verbatim, including attributes, nested
             # values, and whitespace. This is distinct from an unknown layer:
