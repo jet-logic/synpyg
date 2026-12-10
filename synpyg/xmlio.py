@@ -734,10 +734,10 @@ def _parse_layer(element: ET.Element, *, fps: float, where: str) -> Layer:
             prop.set_value(Ref(use))
             continue
         if len(param_element) == 0:
-            # Preserve empty declared params (including a guid attribute)
-            # rather than silently dropping the original XML element.
-            raw_index += 1
-            layer.__dict__[f"_raw_xml_param_{raw_index}"] = _RawParameter(param_element)
+            # Preserve the original empty element on its declared Property.
+            # If the property is assigned later, Property serialization emits
+            # the new value instead of a second raw placeholder.
+            prop._empty_xml_element = copy.deepcopy(param_element)
             continue
         if len(param_element) != 1:
             raise SIFParseError(f"{param_where}: expected exactly one value child")

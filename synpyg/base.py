@@ -1,3 +1,4 @@
+from copy import deepcopy
 from typing import Any, ClassVar, TYPE_CHECKING, overload
 from .tree.linked3 import Node
 from .fields import Declarative, Field, iter_descriptors
@@ -23,7 +24,7 @@ class Property(WithXML):
     """
 
     name: str
-    # None means "not set": such a property is skipped when serializing.
+    # None means no typed value; a parsed empty XML parameter may still round-trip.
     value: "Value | Animated | Ref | None" = None
 
     kind: "ValueKind"
@@ -84,6 +85,10 @@ class Property(WithXML):
 
         if not self.name:
             raise ValueError("Property has no name")
+        if self.value is None:
+            empty_element = self.__dict__.get("_empty_xml_element")
+            if empty_element is not None:
+                return deepcopy(empty_element)
         attrs = {"name": self.name}
         attrs.update(getattr(self, "_extra_xml_attrs", {}))
         if isinstance(self.value, Ref):  # `use` and a child element exclude each other

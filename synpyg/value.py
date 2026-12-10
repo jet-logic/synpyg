@@ -838,16 +838,29 @@ class Matrix(Value):
             # Identity matrix
             data = (1, 0, 0, 0, 1, 0, 0, 0, 1)
 
-        if isinstance(data, (list, tuple)):
-            if len(data) == 9:
-                self.data = tuple(float(x) for x in data)
-            elif len(data) == 3 and all(len(r) == 3 for r in data):
-                # Flatten 3x3 nested tuple/list
-                self.data = tuple(float(x) for row in data for x in row)
-            else:
-                raise ValueError("Matrix must be 3x3 or 9 elements")
-        else:
+        if not isinstance(data, (list, tuple)):
             raise TypeError("Matrix data must be a list or tuple")
+
+        if len(data) == 9:
+            components = data
+        elif len(data) == 3 and all(
+            isinstance(row, (list, tuple)) and len(row) == 3 for row in data
+        ):
+            # Flatten a nested 3x3 sequence.
+            components = (component for row in data for component in row)
+        else:
+            raise ValueError("Matrix must be 3x3 or 9 elements")
+
+        self.data = tuple(
+            kinds.Number.coerce(component, name="Matrix component")
+            for component in components
+        )
+
+    @classmethod
+    def check_value(cls, value: Any) -> Self:
+        if isinstance(value, cls):
+            return value
+        return cls(value)
 
     def to_xml_element(self, et):
         element = et.Element(self.tag, self._xml_attrs())
@@ -880,7 +893,8 @@ class List(Value):
         raise ValueError("List expects a sequence of Value instances")
 
     def interpolate(self, other: "List", amount: float) -> "List":
-        raise TypeError("List interpolation is not supported; lists switch discretely")
+        """Hold this list until the next waypoint is reached."""
+        return other if amount >= 1.0 else self
 
     def to_xml_element(self, et):
         element = et.Element(self.tag, self._xml_attrs())
@@ -923,9 +937,8 @@ class DynamicList(Value):
         return self.data[1]
 
     def interpolate(self, other: "DynamicList", amount: float) -> "DynamicList":
-        raise TypeError(
-            "DynamicList interpolation is not supported; lists switch discretely"
-        )
+        """Hold this list until the next waypoint is reached."""
+        return other if amount >= 1.0 else self
 
     def to_xml_element(self, et):
         attrs = self._xml_attrs()

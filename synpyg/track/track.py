@@ -6,7 +6,9 @@ from .timecmp import snap_time
 
 
 def check_time(x: float, what: str = "time") -> float:
-    """Times and durations are finite floats >= 0 (this also rejects NaN)."""
+    """Times and durations are finite numbers >= 0; booleans are not times."""
+    if isinstance(x, bool):
+        raise TypeError(f"Invalid {what} {x!r}: expected a number, not bool")
     if not (math.isfinite(x) and x >= 0):
         raise ValueError(f"Invalid {what} {x}")
     return x
