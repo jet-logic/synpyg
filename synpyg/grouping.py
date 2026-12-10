@@ -266,32 +266,52 @@ class Grouping(Base):
         )
 
     def add_linear_gradient_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import LinearGradientLayer
+        from .gradients import LinearGradientLayer
 
         layer = LinearGradientLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_radial_gradient_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import RadialGradientLayer
+        from .gradients import RadialGradientLayer
 
         layer = RadialGradientLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_conical_gradient_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import ConicalGradientLayer
+        from .gradients import ConicalGradientLayer
 
         layer = ConicalGradientLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_spiral_gradient_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import SpiralGradientLayer
+        from .gradients import SpiralGradientLayer
 
         layer = SpiralGradientLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
+
+    def add_curve_gradient_layer(self, *args, before: Base | None = None, **kwargs):
+        from .gradients import CurveGradientLayer
+
+        layer = CurveGradientLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_noise_layer(self, *args, before: Base | None = None, **kwargs):
+        from .gradients import NoiseGradientLayer
+
+        layer = NoiseGradientLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_noise_gradient_layer(
+        self, *args, before: Base | None = None, **kwargs
+    ):
+        """Alias for :meth:`add_noise_layer` (the native type is ``noise``)."""
+        return self.add_noise_layer(*args, before=before, **kwargs)
 
     def add_motion_blur_layer(self, *args, before: Base | None = None, **kwargs):
         from .layer import MotionBlurLayer
@@ -326,42 +346,42 @@ class Grouping(Base):
         return self.add_zoom_layer(*args, before=before, **kwargs)
 
     def add_stretch_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import StretchLayer
+        from .distortions import StretchLayer
 
         layer = StretchLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_twirl_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import TwirlLayer
+        from .distortions import TwirlLayer
 
         layer = TwirlLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_inside_out_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import InsideOutLayer
+        from .distortions import InsideOutLayer
 
         layer = InsideOutLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_curve_warp_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import CurveWarpLayer
+        from .distortions import CurveWarpLayer
 
         layer = CurveWarpLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_spherize_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import SpherizeLayer
+        from .distortions import SpherizeLayer
 
         layer = SpherizeLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_warp_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import WarpLayer
+        from .distortions import WarpLayer
 
         layer = WarpLayer(*args, **kwargs)
         self.insert_before(before, layer)
@@ -372,7 +392,7 @@ class Grouping(Base):
         return self.add_warp_layer(*args, before=before, **kwargs)
 
     def add_clamp_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import ClampLayer
+        from .distortions import ClampLayer
 
         layer = ClampLayer(*args, **kwargs)
         self.insert_before(before, layer)

@@ -20,32 +20,38 @@ from .canvas import Canvas, CanvasKeyframe
 from .fields import Attr
 from .layer import (
     AdvancedOutlineLayer,
-    ClampLayer,
     CircleLayer,
-    CurveWarpLayer,
-    ConicalGradientLayer,
     GroupLayer,
     ImportImageLayer,
-    InsideOutLayer,
     Layer,
-    LinearGradientLayer,
     MotionBlurLayer,
     OutlineLayer,
     PolygonLayer,
-    RadialGradientLayer,
     RectangleLayer,
     RegionLayer,
     RotateLayer,
     SolidColorLayer,
-    SpiralGradientLayer,
     StarLayer,
+    TextLayer,
+    TranslateLayer,
+    ZoomLayer,
+)
+from .gradients import (
+    ConicalGradientLayer,
+    CurveGradientLayer,
+    LinearGradientLayer,
+    NoiseGradientLayer,
+    RadialGradientLayer,
+    SpiralGradientLayer,
+)
+from .distortions import (
+    ClampLayer,
+    CurveWarpLayer,
+    InsideOutLayer,
     SpherizeLayer,
     StretchLayer,
     TwirlLayer,
-    TextLayer,
-    TranslateLayer,
     WarpLayer,
-    ZoomLayer,
 )
 from .ref import Ref
 from .timeutil import tosec
@@ -107,6 +113,8 @@ _LAYER_TYPES: dict[str, type[Layer]] = {
     "radial_gradient": RadialGradientLayer,
     "conical_gradient": ConicalGradientLayer,
     "spiral_gradient": SpiralGradientLayer,
+    "curve_gradient": CurveGradientLayer,
+    "noise": NoiseGradientLayer,
     "advanced_outline": AdvancedOutlineLayer,
     "motion_blur": MotionBlurLayer,
     "translate": TranslateLayer,
