@@ -23,6 +23,7 @@ from .layer import (
     CircleLayer,
     ConicalGradientLayer,
     GroupLayer,
+    ImportImageLayer,
     Layer,
     LinearGradientLayer,
     MotionBlurLayer,
@@ -84,6 +85,7 @@ class UnsupportedValueError(SIFParseError):
 
 _LAYER_TYPES: dict[str, type[Layer]] = {
     "solid_color": SolidColorLayer,
+    "import": ImportImageLayer,
     "text": TextLayer,
     "star": StarLayer,
     "polygon": PolygonLayer,

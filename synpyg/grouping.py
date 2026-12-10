@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .base import Base
@@ -99,6 +101,68 @@ class Grouping(Base):
         """Return the earliest/latest waypoint time below this container."""
         times = list(_times_under(self))
         return (min(times), max(times)) if times else None
+
+    def add_import_image_layer(
+        self,
+        filename: str | os.PathLike[str],
+        *args,
+        before: Base | None = None,
+        **kwargs,
+    ):
+        """Add a native Synfig import layer for an external image file.
+
+        ``filename`` is stored as a path reference; it is not opened or copied
+        by this method. Use :meth:`add_image_file` to route SVG documents to
+        the editable SVG importer instead.
+        """
+        from .layer import ImportImageLayer
+
+        layer = ImportImageLayer(*args, filename=filename, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_import_layer(
+        self,
+        filename: str | os.PathLike[str],
+        *args,
+        before: Base | None = None,
+        **kwargs,
+    ):
+        """Alias for :meth:`add_import_image_layer`."""
+        return self.add_import_image_layer(
+            filename, *args, before=before, **kwargs
+        )
+
+    def add_image_file(
+        self,
+        filename: str | os.PathLike[str],
+        *args,
+        before: Base | None = None,
+        fps: float = 24.0,
+        **kwargs,
+    ):
+        """Import an image file, routing SVG paths to the vector importer.
+
+        Files whose suffix is ``.svg`` (case-insensitive) are converted to an
+        editable nested group through :meth:`add_svg`. Other paths create a
+        native :class:`~synpyg.layer.ImportImageLayer` that references the
+        external file. No file existence or format checks are performed here;
+        Synfig's importer resolves the referenced image when rendering.
+
+        The result is therefore a :class:`GroupLayer` for SVG input and an
+        :class:`ImportImageLayer` for other image formats. Additional
+        positional arguments are used as the layer/group description.
+        """
+        path = os.fspath(filename)
+        if not isinstance(path, str):
+            path = os.fsdecode(path)
+        if Path(path).suffix.casefold() == ".svg":
+            return self.add_svg(
+                path, *args, before=before, fps=fps, **kwargs
+            )
+        return self.add_import_image_layer(
+            path, *args, before=before, **kwargs
+        )
 
     def add_solid_color_layer(self, *args, before: Base | None = None, **kwargs):
         from .layer import SolidColorLayer

@@ -1,3 +1,4 @@
+import os
 from collections.abc import Iterable
 from typing import Any
 
@@ -67,6 +68,99 @@ class Layer(WithFields, WithXML, Base):
             if prop.has_value or prop.__dict__.get("_empty_xml_element") is not None:
                 element.append(prop.to_xml_element(et))
         return element
+
+
+class ImportImageLayer(Layer):
+    """Reference an external image file using Synfig's native import layer.
+
+    The renderer resolves ``filename`` using Synfig's importer system. The
+    layer stores image bounds and import settings, but does not read the file
+    or infer its dimensions when constructed.
+    """
+
+    tl = Param(Vector)
+    br = Param(Vector)
+    interpolation = Param(Integer)
+    gamma_adjust = Param(Real)
+    filename = Param(String)
+    time_offset = Param(Time)
+
+    @property
+    def top_left(self) -> Property:
+        """Friendly alias for Synfig's native ``tl`` parameter."""
+        return self.tl
+
+    @top_left.setter
+    def top_left(self, value: Any) -> None:
+        self.tl = value
+
+    @property
+    def bottom_right(self) -> Property:
+        """Friendly alias for Synfig's native ``br`` parameter."""
+        return self.br
+
+    @bottom_right.setter
+    def bottom_right(self, value: Any) -> None:
+        self.br = value
+
+    @property
+    def gamma_adjustment(self) -> Property:
+        """Friendly alias for Synfig's native ``gamma_adjust`` parameter."""
+        return self.gamma_adjust
+
+    @gamma_adjustment.setter
+    def gamma_adjustment(self, value: Any) -> None:
+        self.gamma_adjust = value
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        if key == "filename" and not isinstance(value, str):
+            try:
+                value = os.fsdecode(os.fspath(value))
+            except TypeError:
+                raise TypeError(
+                    "filename must be a string or path-like object"
+                ) from None
+        super().__setattr__(key, value)
+
+    def __init__(
+        self,
+        desc: str = "",
+        *,
+        filename: str | os.PathLike[str] | None = None,
+        tl: Any = None,
+        br: Any = None,
+        top_left: Any = None,
+        bottom_right: Any = None,
+        interpolation: int | None = None,
+        gamma_adjust: float | None = None,
+        gamma_adjustment: float | None = None,
+        time_offset: Any = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__("import", version="0.1", desc=desc, **kwargs)
+        if tl is not None and top_left is not None:
+            raise TypeError("specify either tl or top_left, not both")
+        if br is not None and bottom_right is not None:
+            raise TypeError("specify either br or bottom_right, not both")
+        if gamma_adjust is not None and gamma_adjustment is not None:
+            raise TypeError(
+                "specify either gamma_adjust or gamma_adjustment, not both"
+            )
+        if filename is not None:
+            self.filename = filename
+        self._assign_given(
+            tl=tl if tl is not None else top_left,
+            br=br if br is not None else bottom_right,
+            interpolation=interpolation,
+            gamma_adjust=(
+                gamma_adjust if gamma_adjust is not None else gamma_adjustment
+            ),
+            time_offset=time_offset,
+        )
+
+
+# Short compatibility spelling for callers that prefer the native layer name.
+ImportLayer = ImportImageLayer
 
 
 class SolidColorLayer(Layer):
