@@ -24,7 +24,7 @@ from synpyg.xmlio import parse_sif
 
 
 class ValueNodeDefinitionValidationTests(unittest.TestCase):
-    @unittest.expectedFailure
+    # @unittest.expectedFailure
     def test_exported_value_node_reference_to_unexported_id_is_rejected(self):
         """A ValueNode link must obey the same export rule as a waypoint Ref."""
         orphan = Real(1.0, id="orphan")
@@ -35,7 +35,7 @@ class ValueNodeDefinitionValidationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "not exported"):
             canvas.check_defs()
 
-    @unittest.expectedFailure
+    # @unittest.expectedFailure
     def test_exported_value_node_reference_cycles_are_rejected(self):
         """Cycles through ValueNode.links must be found before XML is written."""
         left = Add(Real(1.0), Real(2.0))
@@ -72,12 +72,8 @@ class AnimatedListInterpolationTests(unittest.TestCase):
 
     def test_animated_dynamic_list_holds_left_value_until_right_keyframe(self):
         animated = Animated(DynamicList)
-        animated.add_keyframe(
-            0.0, DynamicList([Real(1.0)], type="real")
-        )
-        animated.add_keyframe(
-            1.0, DynamicList([Real(2.0)], type="real")
-        )
+        animated.add_keyframe(0.0, DynamicList([Real(1.0)], type="real"))
+        animated.add_keyframe(1.0, DynamicList([Real(2.0)], type="real"))
 
         self.assertEqual(animated.at(0.5).items[0].data, 1.0)
         self.assertEqual(animated.at(1.0).items[0].data, 2.0)
@@ -98,8 +94,8 @@ class ParsedEmptyParameterTests(unittest.TestCase):
             '<canvas version="1.2">'
             '<layer type="solid_color" version="0.1">'
             '<param name="color" guid="color-guid" />'
-            '</layer>'
-            '</canvas>'
+            "</layer>"
+            "</canvas>"
         )
         layer = next(iter(canvas))
         layer.color = Color((1.0, 0.0, 0.0, 1.0))
@@ -114,8 +110,8 @@ class ParsedEmptyParameterTests(unittest.TestCase):
             '<canvas version="1.2">'
             '<layer type="solid_color" version="0.1">'
             '<param name="color" />'
-            '</layer>'
-            '</canvas>'
+            "</layer>"
+            "</canvas>"
         )
         layer = next(iter(canvas))
 

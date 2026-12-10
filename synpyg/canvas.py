@@ -7,21 +7,53 @@ from .kinds import Boolean
 from .timeutil import fmt_time, tosec
 from .grouping import Grouping
 from .ref import Ref
-from .value import Value
+from .value import Value, ValueNode
 
 
-def _waypoint_slots(where, anim):
-    for w in anim.waypoints:
-        value = w.__dict__.get("value")
+def _value_slots(where, value, seen=None):
+    """Yield a value and all values nested in its animated or ValueNode links."""
+    if value is None:
+        return
+
+    yield where, value
+    if seen is None:
+        seen = set()
+
+    oid = id(value)
+    if oid in seen:
+        return
+
+    if isinstance(value, Animated):
+        seen.add(oid)
+        yield from _waypoint_slots(where, value, seen)
+    elif isinstance(value, ValueNode):
+        seen.add(oid)
+        yield from _link_slots(where, value, seen)
+
+
+def _waypoint_slots(where, anim, seen=None):
+    """Yield values held by an animation's waypoints, including nested nodes."""
+    if seen is None:
+        seen = {id(anim)}
+
+    for waypoint in anim.waypoints:
+        value = waypoint.__dict__.get("value")
         if value is not None:
-            yield f"{where}, waypoint at {w.__dict__.get('time')}s", value
+            yield from _value_slots(
+                f"{where}, waypoint at {waypoint.__dict__.get('time')}s",
+                value,
+                seen,
+            )
 
 
-def _value_slots(where, value):
-    if value is not None:
-        yield where, value
-        if isinstance(value, Animated):
-            yield from _waypoint_slots(where, value)
+def _link_slots(where, node, seen=None):
+    """Yield values held by a ValueNode's links, including nested nodes."""
+    if seen is None:
+        seen = {id(node)}
+
+    for name, value in node.links.items():
+        if value is not None:
+            yield from _value_slots(f"{where}, link {name!r}", value, seen)
 
 
 def _embedded(container):
@@ -39,22 +71,28 @@ def _embedded(container):
 
 
 def _find_ref_cycle(defs: Mapping[str, Any]) -> list[str] | None:
-    """Return the ids along a cycle of ``Ref``s between exported nodes, else ``None``.
+    """Return ids along a cycle of exported-node references, else ``None``.
 
-    Only an ``Animated`` can hold a ``Ref`` (in a waypoint), so only exported
-    animations have outgoing edges. Iterative, so a long chain cannot hit the
-    recursion limit.
+    References inside animated waypoints and nested ValueNode links both form
+    edges between exported nodes. Iterative traversal avoids recursion limits
+    for long chains of exports.
     """
     ids = {id(node): key for key, node in defs.items()}
 
     def edges(key):
         node = defs[key]
         if isinstance(node, Animated):
-            for _, v in _waypoint_slots("", node):
-                if isinstance(v, Ref) and not isinstance(v.target, str):
-                    target = ids.get(id(v.target))
-                    if target is not None:
-                        yield target
+            slots = _waypoint_slots("", node)
+        elif isinstance(node, ValueNode):
+            slots = _link_slots("", node)
+        else:
+            return
+
+        for _, value in slots:
+            if isinstance(value, Ref) and not isinstance(value.target, str):
+                target = ids.get(id(value.target))
+                if target is not None:
+                    yield target
 
     state: dict[str, int] = {}  # 1 = on the current path, 2 = finished
     for start in defs:
@@ -379,9 +417,10 @@ class Canvas(Value, Grouping):
     def check_defs(self) -> None:
         """Raise ``ValueError`` if the exports and the tree disagree.
 
-        Every ``Ref`` to a node must point at one exported here, and a node
-        with an id must be exported and referred to, not embedded in a param.
-        Exported nodes may not refer to each other in a cycle.
+        Every ``Ref`` in a layer param, animation waypoint, or ValueNode link
+        must point at a node exported here. A node with an id must be exported
+        and referred to, not embedded in another value. Exported nodes may not
+        refer to each other in a cycle.
         """
         slots = []
         for key, node in self._defs.items():
@@ -391,6 +430,8 @@ class Canvas(Value, Grouping):
                 )
             if isinstance(node, Animated):
                 slots.extend(_waypoint_slots(f"export {key!r}", node))
+            elif isinstance(node, ValueNode):
+                slots.extend(_link_slots(f"export {key!r}", node))
         slots.extend(_embedded(self))
         for where, value in slots:
             if isinstance(value, Ref):
