@@ -20,10 +20,13 @@ from .canvas import Canvas, CanvasKeyframe
 from .fields import Attr
 from .layer import (
     AdvancedOutlineLayer,
+    ClampLayer,
     CircleLayer,
+    CurveWarpLayer,
     ConicalGradientLayer,
     GroupLayer,
     ImportImageLayer,
+    InsideOutLayer,
     Layer,
     LinearGradientLayer,
     MotionBlurLayer,
@@ -36,9 +39,12 @@ from .layer import (
     SolidColorLayer,
     SpiralGradientLayer,
     StarLayer,
+    SpherizeLayer,
     StretchLayer,
+    TwirlLayer,
     TextLayer,
     TranslateLayer,
+    WarpLayer,
     ZoomLayer,
 )
 from .ref import Ref
@@ -107,6 +113,12 @@ _LAYER_TYPES: dict[str, type[Layer]] = {
     "rotate": RotateLayer,
     "zoom": ZoomLayer,
     "stretch": StretchLayer,
+    "twirl": TwirlLayer,
+    "inside_out": InsideOutLayer,
+    "curve_warp": CurveWarpLayer,
+    "spherize": SpherizeLayer,
+    "warp": WarpLayer,
+    "clamp": ClampLayer,
     "group": GroupLayer,
     # Synfig has used this spelling in some files/builds. The XML spelling is
     # retained on the instance so saving does not rewrite it to "group".

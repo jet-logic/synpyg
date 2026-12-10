@@ -332,6 +332,52 @@ class Grouping(Base):
         self.insert_before(before, layer)
         return layer
 
+    def add_twirl_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import TwirlLayer
+
+        layer = TwirlLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_inside_out_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import InsideOutLayer
+
+        layer = InsideOutLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_curve_warp_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import CurveWarpLayer
+
+        layer = CurveWarpLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_spherize_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import SpherizeLayer
+
+        layer = SpherizeLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_warp_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import WarpLayer
+
+        layer = WarpLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_perspective_layer(self, *args, before: Base | None = None, **kwargs):
+        """Alias for :meth:`add_warp_layer` (the effect is perspective warp)."""
+        return self.add_warp_layer(*args, before=before, **kwargs)
+
+    def add_clamp_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import ClampLayer
+
+        layer = ClampLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
     def add_external_canvas_layer(
         self, use: str, *args, before: Base | None = None, **kwargs
     ):
