@@ -19,22 +19,27 @@ from .base import Param, Property
 from .canvas import Canvas, CanvasKeyframe
 from .fields import Attr
 from .layer import (
-    AdvancedOutlineLayer,
-    CircleLayer,
     GroupLayer,
     ImportImageLayer,
     Layer,
-    MotionBlurLayer,
-    OutlineLayer,
-    PolygonLayer,
-    RectangleLayer,
-    RegionLayer,
-    RotateLayer,
     SolidColorLayer,
-    StarLayer,
     TextLayer,
-    TranslateLayer,
-    ZoomLayer,
+)
+from .blurs import BlurLayer, MotionBlurLayer, RadialBlurLayer
+from .distortions import (
+    CurveWarpLayer,
+    InsideOutLayer,
+    SpherizeLayer,
+    TwirlLayer,
+    WarpLayer,
+)
+from .filters import (
+    ChromaKeyLayer,
+    ClampLayer,
+    ColorCorrectLayer,
+    Halftone2Layer,
+    Halftone3Layer,
+    LumaKeyLayer,
 )
 from .gradients import (
     ConicalGradientLayer,
@@ -44,15 +49,18 @@ from .gradients import (
     RadialGradientLayer,
     SpiralGradientLayer,
 )
-from .distortions import (
-    ClampLayer,
-    CurveWarpLayer,
-    InsideOutLayer,
-    SpherizeLayer,
-    StretchLayer,
-    TwirlLayer,
-    WarpLayer,
+from .shapes import (
+    AdvancedOutlineLayer,
+    CheckerBoardLayer,
+    CircleLayer,
+    OutlineLayer,
+    PolygonLayer,
+    RectangleLayer,
+    RegionLayer,
+    StarLayer,
 )
+from .transforms import RotateLayer, StretchLayer, TranslateLayer, ZoomLayer
+
 from .ref import Ref
 from .timeutil import tosec
 from .kinds import Boolean as BooleanKind
@@ -116,7 +124,15 @@ _LAYER_TYPES: dict[str, type[Layer]] = {
     "curve_gradient": CurveGradientLayer,
     "noise": NoiseGradientLayer,
     "advanced_outline": AdvancedOutlineLayer,
+    "checker_board": CheckerBoardLayer,
     "motion_blur": MotionBlurLayer,
+    "blur": BlurLayer,
+    "radial_blur": RadialBlurLayer,
+    "colorcorrect": ColorCorrectLayer,
+    "chromakey": ChromaKeyLayer,
+    "lumakey": LumaKeyLayer,
+    "halftone2": Halftone2Layer,
+    "halftone3": Halftone3Layer,
     "translate": TranslateLayer,
     "rotate": RotateLayer,
     "zoom": ZoomLayer,

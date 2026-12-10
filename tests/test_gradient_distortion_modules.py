@@ -12,6 +12,8 @@ from synpyg.distortions import (
     TwirlLayer,
     WarpLayer,
 )
+from synpyg.filters import ClampLayer as FilterClampLayer
+from synpyg.transforms import StretchLayer as TransformStretchLayer
 from synpyg.gradients import (
     ConicalGradientLayer,
     CurveGradientLayer,
@@ -192,10 +194,13 @@ class GradientModuleTests(unittest.TestCase):
 class DistortionModuleTests(unittest.TestCase):
     def test_distortion_classes_live_in_distortions_module(self):
         for cls in (
-            StretchLayer, TwirlLayer, InsideOutLayer, CurveWarpLayer,
-            SpherizeLayer, WarpLayer, ClampLayer,
+            TwirlLayer, InsideOutLayer, CurveWarpLayer, SpherizeLayer, WarpLayer,
         ):
             self.assertEqual(cls.__module__, "synpyg.distortions")
+        self.assertEqual(TransformStretchLayer.__module__, "synpyg.transforms")
+        self.assertEqual(FilterClampLayer.__module__, "synpyg.filters")
+        self.assertIs(StretchLayer, TransformStretchLayer)
+        self.assertIs(ClampLayer, FilterClampLayer)
         self.assertIs(PerspectiveLayer, WarpLayer)
         self.assertIs(LegacyStretchLayer, StretchLayer)
         self.assertIs(LegacyTwirlLayer, TwirlLayer)

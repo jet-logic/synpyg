@@ -179,53 +179,64 @@ class Grouping(Base):
         return layer
 
     def add_star_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import StarLayer
+        from .shapes import StarLayer
 
         layer = StarLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_polygon_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import PolygonLayer
+        from .shapes import PolygonLayer
 
         layer = PolygonLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_circle_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import CircleLayer
+        from .shapes import CircleLayer
 
         layer = CircleLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_rectangle_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import RectangleLayer
+        from .shapes import RectangleLayer
 
         layer = RectangleLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_region_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import RegionLayer
+        from .shapes import RegionLayer
 
         layer = RegionLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_outline_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import OutlineLayer
+        from .shapes import OutlineLayer
 
         layer = OutlineLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_advanced_outline_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import AdvancedOutlineLayer
+        from .shapes import AdvancedOutlineLayer
 
         layer = AdvancedOutlineLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
+
+    def add_checker_board_layer(self, *args, before: Base | None = None, **kwargs):
+        from .shapes import CheckerBoardLayer
+
+        layer = CheckerBoardLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_checkerboard_layer(self, *args, before: Base | None = None, **kwargs):
+        """Alias for :meth:`add_checker_board_layer`."""
+        return self.add_checker_board_layer(*args, before=before, **kwargs)
 
     def add_group_layer(self, *args, before: Base | None = None, **kwargs):
         from .layer import GroupLayer
@@ -314,28 +325,42 @@ class Grouping(Base):
         return self.add_noise_layer(*args, before=before, **kwargs)
 
     def add_motion_blur_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import MotionBlurLayer
+        from .blurs import MotionBlurLayer
 
         layer = MotionBlurLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
+    def add_blur_layer(self, *args, before: Base | None = None, **kwargs):
+        from .blurs import BlurLayer
+
+        layer = BlurLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_radial_blur_layer(self, *args, before: Base | None = None, **kwargs):
+        from .blurs import RadialBlurLayer
+
+        layer = RadialBlurLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
     def add_translate_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import TranslateLayer
+        from .transforms import TranslateLayer
 
         layer = TranslateLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_rotate_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import RotateLayer
+        from .transforms import RotateLayer
 
         layer = RotateLayer(*args, **kwargs)
         self.insert_before(before, layer)
         return layer
 
     def add_zoom_layer(self, *args, before: Base | None = None, **kwargs):
-        from .layer import ZoomLayer
+        from .transforms import ZoomLayer
 
         layer = ZoomLayer(*args, **kwargs)
         self.insert_before(before, layer)
@@ -346,7 +371,7 @@ class Grouping(Base):
         return self.add_zoom_layer(*args, before=before, **kwargs)
 
     def add_stretch_layer(self, *args, before: Base | None = None, **kwargs):
-        from .distortions import StretchLayer
+        from .transforms import StretchLayer
 
         layer = StretchLayer(*args, **kwargs)
         self.insert_before(before, layer)
@@ -391,8 +416,43 @@ class Grouping(Base):
         """Alias for :meth:`add_warp_layer` (the effect is perspective warp)."""
         return self.add_warp_layer(*args, before=before, **kwargs)
 
+    def add_color_correct_layer(self, *args, before: Base | None = None, **kwargs):
+        from .filters import ColorCorrectLayer
+
+        layer = ColorCorrectLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_chroma_key_layer(self, *args, before: Base | None = None, **kwargs):
+        from .filters import ChromaKeyLayer
+
+        layer = ChromaKeyLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_luma_key_layer(self, *args, before: Base | None = None, **kwargs):
+        from .filters import LumaKeyLayer
+
+        layer = LumaKeyLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_halftone2_layer(self, *args, before: Base | None = None, **kwargs):
+        from .filters import Halftone2Layer
+
+        layer = Halftone2Layer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_halftone3_layer(self, *args, before: Base | None = None, **kwargs):
+        from .filters import Halftone3Layer
+
+        layer = Halftone3Layer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
     def add_clamp_layer(self, *args, before: Base | None = None, **kwargs):
-        from .distortions import ClampLayer
+        from .filters import ClampLayer
 
         layer = ClampLayer(*args, **kwargs)
         self.insert_before(before, layer)

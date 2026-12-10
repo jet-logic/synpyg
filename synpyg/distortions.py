@@ -7,44 +7,6 @@ from .layer import Layer
 from .value import Angle, Boolean, Integer, Real, Vector, Spline
 
 
-class StretchLayer(Layer):
-    """Stretch lower layers independently along the X and Y axes.
-
-    The native ``amount`` is a two-component scale vector; ``center`` is the
-    point about which the stretch is applied. This is Synfig's Stretch layer
-    (in the Distortions category), not the uniform Zoom/Scale layer.
-    """
-
-    amount = Param(Vector)
-    center = Param(Vector)
-
-    @property
-    def stretch(self) -> Property:
-        """Alias for the native two-component ``amount`` parameter."""
-        return self.amount
-
-    @stretch.setter
-    def stretch(self, value: Any) -> None:
-        self.amount = value
-
-    def __init__(
-        self,
-        desc: str = "",
-        *,
-        amount: Any = None,
-        stretch: Any = None,
-        center: Any = None,
-        **kwargs: Any,
-    ) -> None:
-        super().__init__("stretch", version="0.1", desc=desc, **kwargs)
-        if amount is not None and stretch is not None:
-            raise TypeError("specify either amount or stretch, not both")
-        self._assign_given(
-            amount=amount if amount is not None else stretch,
-            center=center,
-        )
-
-
 class TwirlLayer(Layer):
     """Twirl the lower layers around a center point.
 
@@ -384,44 +346,22 @@ class WarpLayer(Layer):
 PerspectiveLayer = WarpLayer
 
 
-class ClampLayer(Layer):
-    """Clamp rendered color/alpha components to a configurable range.
 
-    Synfig categorizes this layer under Filters rather than Distortions, but
-    it is included here alongside the requested distortion-related effects.
-    """
+# Backwards-compatible imports. Stretch moved to ``transforms`` and Clamp to
+# ``filters`` because those are their Synfig categories.
+def __getattr__(name: str):
+    if name == "StretchLayer":
+        from .transforms import StretchLayer
 
-    invert_negative = Param(Boolean)
-    clamp_ceiling = Param(Boolean)
-    ceiling = Param(Real)
-    floor = Param(Real)
+        return StretchLayer
+    if name == "ClampLayer":
+        from .filters import ClampLayer
 
-    def __init__(
-        self,
-        desc: str = "",
-        *,
-        invert_negative: Any = None,
-        clamp_ceiling: Any = None,
-        ceiling: Any = None,
-        floor: Any = None,
-        **kwargs: Any,
-    ) -> None:
-        super().__init__("clamp", version="0.2", desc=desc, **kwargs)
-        self._assign_given(
-            invert_negative=invert_negative,
-            clamp_ceiling=clamp_ceiling,
-            ceiling=ceiling,
-            floor=floor,
-        )
+        return ClampLayer
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 __all__ = [
-    "StretchLayer",
-    "TwirlLayer",
-    "InsideOutLayer",
-    "CurveWarpLayer",
-    "SpherizeLayer",
-    "WarpLayer",
-    "PerspectiveLayer",
-    "ClampLayer",
+    "TwirlLayer", "InsideOutLayer", "CurveWarpLayer", "SpherizeLayer",
+    "WarpLayer", "PerspectiveLayer", "StretchLayer", "ClampLayer",
 ]

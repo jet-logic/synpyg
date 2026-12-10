@@ -1,27 +1,11 @@
-import math
 import os
-from collections.abc import Iterable
 from typing import Any
 
 from .base import Base, Param, Property, WithXML, WithFields
 from .canvas import Canvas
 from .grouping import Grouping
 from .ref import Ref
-from .value import (
-    Angle,
-    Color,
-    DashItemList,
-    DynamicList,
-    Integer,
-    Real,
-    Time,
-    Vector,
-    Boolean,
-    Spline,
-    String,
-    Transformation,
-    WidthPointList,
-)
+from .value import Color, Integer, Real, Time, Vector, Boolean, String, Transformation
 from .attrs import BoolAttr, StringAttr
 
 
@@ -223,356 +207,6 @@ class TextLayer(Layer):
             self.text = text
 
 
-class CircleLayer(Layer):
-    color = Param(Color)
-    radius = Param(Real)
-    feather = Param(Real)
-    origin = Param(Vector)
-    invert = Param(Boolean)
-    falloff = Param(Integer)
-    type = Param(Integer)
-
-    def __init__(self, desc="", **kwargs):
-        super().__init__("circle", version="0.1", desc=desc, **kwargs)
-
-
-class RectangleLayer(Layer):
-    """Synfig rectangle primitive."""
-
-    color = Param(Color)
-    point1 = Param(Vector)
-    point2 = Param(Vector)
-    expand = Param(Real)
-    invert = Param(Boolean)
-
-    def __init__(self, desc="", **kwargs):
-        super().__init__("rectangle", version="0.1", desc=desc, **kwargs)
-
-
-class _FillLayer(Layer):
-    """Shared parameters for Synfig's filled geometric layers."""
-
-    color = Param(Color)
-    origin = Param(Vector)
-    invert = Param(Boolean)
-    antialias = Param(Boolean)
-    feather = Param(Real)
-    blurtype = Param(Integer)
-    winding_style = Param(Integer)
-
-
-class _ShapeLayer(_FillLayer):
-    """Shared parameters for layers whose shape is defined by a BLine."""
-
-    bline = Param(Spline)
-
-
-class StarLayer(_FillLayer):
-    """Filled star shape (also supports regular 2N-sided polygons).
-
-    Synfig's native XML names the outer and inner radii ``radius1`` and
-    ``radius2``. The ``outer_radius`` and ``inner_radius`` properties are
-    friendlier Python aliases for those same parameters.
-    """
-
-    radius1 = Param(Real)
-    radius2 = Param(Real)
-    angle = Param(Angle)
-    points = Param(Integer)
-    regular_polygon = Param(Boolean)
-
-    @property
-    def outer_radius(self) -> Property:
-        return self.radius1
-
-    @outer_radius.setter
-    def outer_radius(self, value: Any) -> None:
-        self.radius1 = value
-
-    @property
-    def inner_radius(self) -> Property:
-        return self.radius2
-
-    @inner_radius.setter
-    def inner_radius(self, value: Any) -> None:
-        self.radius2 = value
-
-    def __init__(self, desc: str = "", **kwargs: Any) -> None:
-        super().__init__("star", version="0.1", desc=desc, **kwargs)
-
-
-class PolygonLayer(_FillLayer):
-    """Filled polygon defined by an ordered list of relative vector points.
-
-    Synfig marks this layer deprecated in favor of :class:`RegionLayer`, but
-    it remains useful for reading and writing existing SIF files.
-    """
-
-    vector_list = Param(DynamicList)
-
-    def __init__(
-        self,
-        desc: str = "",
-        *,
-        points: Iterable[Any] | DynamicList | None = None,
-        **kwargs: Any,
-    ) -> None:
-        super().__init__("polygon", version="0.1", desc=desc, **kwargs)
-        if points is not None:
-            self.points = points
-
-    @property
-    def points(self) -> Property:
-        """The vector-list parameter (a ``Property`` wrapping DynamicList)."""
-        return self.vector_list
-
-    @points.setter
-    def points(self, values: Iterable[Any] | DynamicList) -> None:
-        if isinstance(values, DynamicList):
-            if values.type not in (None, "vector"):
-                raise ValueError("Polygon vector_list must have type 'vector'")
-            values = values.items
-        try:
-            vectors = tuple(Vector.coerce(value) for value in values)
-        except TypeError:
-            raise TypeError("Polygon points must be an iterable of 2D vectors") from None
-        self.vector_list = DynamicList(vectors, type="vector")
-
-
-class RegionLayer(_ShapeLayer):
-    """Filled spline region."""
-
-    def __init__(self, desc="", **kwargs):
-        super().__init__("region", version="0.1", desc=desc, **kwargs)
-
-
-class OutlineLayer(_ShapeLayer):
-    """Stroked spline outline."""
-
-    width = Param(Real)
-    expand = Param(Real)
-    sharp_cusps = Param(Boolean)
-    round_tip_begin = Param(Boolean, name="round_tip[0]")
-    round_tip_end = Param(Boolean, name="round_tip[1]")
-    loopyness = Param(Real)
-    homogeneous_width = Param(Boolean)
-
-    def __init__(self, desc="", **kwargs):
-        super().__init__("outline", version="0.1", desc=desc, **kwargs)
-
-
-
-
-
-
-
-
-
-
-
-
-class AdvancedOutlineLayer(_ShapeLayer):
-    """Variable-width spline outline with optional dash pattern."""
-
-    width = Param(Real)
-    expand = Param(Real)
-    start_tip = Param(Integer)
-    end_tip = Param(Integer)
-    cusp_type = Param(Integer)
-    smoothness = Param(Real)
-    homogeneous = Param(Boolean)
-    wplist = Param(WidthPointList)
-    fast = Param(Boolean)
-    dash_enabled = Param(Boolean)
-    dilist = Param(DashItemList)
-    dash_offset = Param(Real)
-
-    def __init__(self, desc="", **kwargs):
-        super().__init__("advanced_outline", version="0.3", desc=desc, **kwargs)
-
-
-class MotionBlurLayer(Layer):
-    """
-    A Synfig Motion Blur layer with all standard parameters.
-    """
-
-    aperture = Param(Time)
-    subsamples_factor = Param(Real)
-    subsampling_type = Param(Integer)
-    subsample_start = Param(Real)
-    subsample_end = Param(Real)
-
-    def __init__(self, desc="", **kwargs):
-        super().__init__("motion_blur", version="0.1", desc=desc, **kwargs)
-
-
-class TranslateLayer(Layer):
-    """Translate the rendering of all lower layers by an offset vector.
-
-    Synfig stores the translation in the native ``origin`` parameter. The
-    ``offset`` property is a Python-friendly alias for that same parameter.
-    """
-
-    origin = Param(Vector)
-
-    @property
-    def offset(self) -> Property:
-        return self.origin
-
-    @offset.setter
-    def offset(self, value: Any) -> None:
-        self.origin = value
-
-    def __init__(
-        self, desc: str = "", *, origin: Any = None, offset: Any = None, **kwargs: Any
-    ) -> None:
-        super().__init__("translate", version="0.1", desc=desc, **kwargs)
-        if origin is not None and offset is not None:
-            raise TypeError("specify either origin or offset, not both")
-        self._assign_given(origin=origin if origin is not None else offset)
-
-
-class RotateLayer(Layer):
-    """Rotate all lower layers around ``origin`` by an angle in degrees."""
-
-    origin = Param(Vector)
-    amount = Param(Angle)
-
-    @property
-    def angle(self) -> Property:
-        """The rotation amount in degrees (alias for Synfig's ``amount``)."""
-        return self.amount
-
-    @angle.setter
-    def angle(self, value: Any) -> None:
-        self.amount = value
-
-    def __init__(
-        self,
-        desc: str = "",
-        *,
-        origin: Any = None,
-        amount: Any = None,
-        angle: Any = None,
-        **kwargs: Any,
-    ) -> None:
-        super().__init__("rotate", version="0.1", desc=desc, **kwargs)
-        if amount is not None and angle is not None:
-            raise TypeError("specify either amount or angle, not both")
-        self._assign_given(
-            origin=origin,
-            amount=amount if amount is not None else angle,
-        )
-
-
-class ZoomLayer(Layer):
-    """Uniformly scale lower layers around ``center``.
-
-    Synfig's native ``amount`` is the natural logarithm of the linear scale
-    factor. For example, a 2x zoom stores ``log(2)``. Use ``factor`` or
-    ``scale`` to work with an ordinary multiplicative scale factor; use
-    ``amount`` when reading/writing the native SIF parameter directly.
-
-    Older SIF documentation and files may call ``center`` ``origin``; that
-    spelling is accepted while parsing and as a Python constructor/property
-    alias, but serialization always uses the current native name ``center``.
-    """
-
-    PARAM_ALIASES = {"origin": "center"}
-
-    amount = Param(Real)
-    center = Param(Vector)
-
-    @property
-    def origin(self) -> Property:
-        """Compatibility alias for Synfig's native ``center`` parameter."""
-        return self.center
-
-    @origin.setter
-    def origin(self, value: Any) -> None:
-        self.center = value
-
-    @property
-    def factor(self) -> float:
-        """Return the linear scale factor represented by native ``amount``."""
-        value = self.amount.value
-        if value is None:
-            return 1.0  # Synfig's default amount is zero, i.e. exp(0) == 1.
-        if not isinstance(value, Real):
-            raise TypeError(
-                "factor is only available for a static real amount; "
-                "use amount directly for animated or referenced values"
-            )
-        return math.exp(value.data)
-
-    @factor.setter
-    def factor(self, value: Any) -> None:
-        if isinstance(value, bool):
-            raise TypeError("zoom factor must be a positive finite number")
-        try:
-            value = float(value)
-        except (TypeError, ValueError, OverflowError):
-            raise TypeError("zoom factor must be a positive finite number") from None
-        if not math.isfinite(value) or value <= 0:
-            raise ValueError(f"zoom factor must be positive and finite, got {value!r}")
-        self.amount = math.log(value)
-
-    @property
-    def scale(self) -> float:
-        """Alias for ``factor`` using the usual scale terminology."""
-        return self.factor
-
-    @scale.setter
-    def scale(self, value: Any) -> None:
-        self.factor = value
-
-    def __init__(
-        self,
-        desc: str = "",
-        *,
-        amount: Any = None,
-        center: Any = None,
-        origin: Any = None,
-        factor: Any = None,
-        scale: Any = None,
-        **kwargs: Any,
-    ) -> None:
-        super().__init__("zoom", version="0.1", desc=desc, **kwargs)
-        if center is not None and origin is not None:
-            raise TypeError("specify either center or origin, not both")
-        if factor is not None and scale is not None:
-            raise TypeError("specify either factor or scale, not both")
-        linear_scale = factor if factor is not None else scale
-        if amount is not None and linear_scale is not None:
-            raise TypeError("specify either native amount or linear factor, not both")
-        self._assign_given(
-            amount=amount,
-            center=center if center is not None else origin,
-        )
-        if linear_scale is not None:
-            self.factor = linear_scale
-
-
-# The UI calls the native ``zoom`` layer "Scale". Keep both class spellings
-# available without changing the SIF layer type or native parameter encoding.
-ScaleLayer = ZoomLayer
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# The UI describes the native ``warp`` layer as a perspective transformation.
-
-
 
 
 class GroupLayer(Layer, Grouping):
@@ -632,67 +266,54 @@ class GroupLayer(Layer, Grouping):
 # Synfig registers the PasteCanvas name as an alias for its group layer.
 PasteCanvasLayer = GroupLayer
 
-# Layer classes have dedicated modules, but are lazily re-exported here for
-# compatibility with older ``from synpyg.layer import ...`` imports.
-_GRADIENT_LAYER_EXPORTS = {
-    "_GradientLayer",
-    "LinearGradientLayer",
-    "RadialGradientLayer",
-    "ConicalGradientLayer",
-    "SpiralGradientLayer",
-    "CurveGradientLayer",
-    "NoiseGradientLayer",
-    "NoiseLayer",
+# Concrete layer classes live in category modules. These lazy exports keep
+# historical imports such as ``from synpyg.layer import CircleLayer`` working.
+_CATEGORY_EXPORTS = {
+    "shapes": {
+        "CircleLayer", "RectangleLayer", "StarLayer", "PolygonLayer",
+        "RegionLayer", "OutlineLayer", "AdvancedOutlineLayer",
+        "CheckerBoardLayer", "CheckerboardLayer",
+    },
+    "transforms": {
+        "TranslateLayer", "RotateLayer", "ZoomLayer", "ScaleLayer", "StretchLayer",
+    },
+    "blurs": {"MotionBlurLayer", "BlurLayer", "RadialBlurLayer"},
+    "filters": {
+        "ColorCorrectLayer", "ChromaKeyLayer", "LumaKeyLayer",
+        "Halftone2Layer", "Halftone3Layer", "ClampLayer",
+    },
+    "gradients": {
+        "_GradientLayer", "LinearGradientLayer", "RadialGradientLayer",
+        "ConicalGradientLayer", "SpiralGradientLayer", "CurveGradientLayer",
+        "NoiseGradientLayer", "NoiseLayer",
+    },
+    "distortions": {
+        "TwirlLayer", "InsideOutLayer", "CurveWarpLayer", "SpherizeLayer",
+        "WarpLayer", "PerspectiveLayer",
+    },
 }
-_DISTORTION_LAYER_EXPORTS = {
-    "StretchLayer",
-    "TwirlLayer",
-    "InsideOutLayer",
-    "CurveWarpLayer",
-    "SpherizeLayer",
-    "WarpLayer",
-    "PerspectiveLayer",
-    "ClampLayer",
+_EXPORT_TO_MODULE = {
+    name: module
+    for module, names in _CATEGORY_EXPORTS.items()
+    for name in names
 }
+
 
 def __getattr__(name: str):
-    if name in _GRADIENT_LAYER_EXPORTS:
-        from . import gradients
+    module = _EXPORT_TO_MODULE.get(name)
+    if module is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    from importlib import import_module
 
-        return getattr(gradients, name)
-    if name in _DISTORTION_LAYER_EXPORTS:
-        from . import distortions
-
-        return getattr(distortions, name)
-    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    return getattr(import_module(f".{module}", __package__), name)
 
 
 def __dir__():
-    return sorted(
-        set(globals()) | _GRADIENT_LAYER_EXPORTS | _DISTORTION_LAYER_EXPORTS
-    )
+    return sorted(set(globals()) | set(_EXPORT_TO_MODULE))
 
 
 __all__ = [
-    "Layer",
-    "ImportImageLayer",
-    "ImportLayer",
-    "SolidColorLayer",
-    "TextLayer",
-    "CircleLayer",
-    "RectangleLayer",
-    "StarLayer",
-    "PolygonLayer",
-    "RegionLayer",
-    "OutlineLayer",
-    "AdvancedOutlineLayer",
-    "MotionBlurLayer",
-    "TranslateLayer",
-    "RotateLayer",
-    "ZoomLayer",
-    "ScaleLayer",
-    "GroupLayer",
-    "PasteCanvasLayer",
-    *sorted(_GRADIENT_LAYER_EXPORTS - {"_GradientLayer"}),
-    *sorted(_DISTORTION_LAYER_EXPORTS),
+    "Layer", "ImportImageLayer", "ImportLayer", "SolidColorLayer", "TextLayer",
+    "GroupLayer", "PasteCanvasLayer",
+    *sorted(set(_EXPORT_TO_MODULE)),
 ]
