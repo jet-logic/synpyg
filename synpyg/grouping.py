@@ -114,6 +114,20 @@ class Grouping(Base):
         self.insert_before(before, layer)
         return layer
 
+    def add_star_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import StarLayer
+
+        layer = StarLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_polygon_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import PolygonLayer
+
+        layer = PolygonLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
     def add_circle_layer(self, *args, before: Base | None = None, **kwargs):
         from .layer import CircleLayer
 

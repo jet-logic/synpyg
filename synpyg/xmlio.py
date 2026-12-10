@@ -27,11 +27,13 @@ from .layer import (
     LinearGradientLayer,
     MotionBlurLayer,
     OutlineLayer,
+    PolygonLayer,
     RadialGradientLayer,
     RectangleLayer,
     RegionLayer,
     SolidColorLayer,
     SpiralGradientLayer,
+    StarLayer,
     TextLayer,
 )
 from .ref import Ref
@@ -83,6 +85,8 @@ class UnsupportedValueError(SIFParseError):
 _LAYER_TYPES: dict[str, type[Layer]] = {
     "solid_color": SolidColorLayer,
     "text": TextLayer,
+    "star": StarLayer,
+    "polygon": PolygonLayer,
     "circle": CircleLayer,
     "rectangle": RectangleLayer,
     "region": RegionLayer,

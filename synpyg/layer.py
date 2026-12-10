@@ -1,4 +1,7 @@
-from .base import Base, Param, WithXML, WithFields
+from collections.abc import Iterable
+from typing import Any
+
+from .base import Base, Param, Property, WithXML, WithFields
 from .canvas import Canvas
 from .grouping import Grouping
 from .ref import Ref
@@ -6,6 +9,7 @@ from .value import (
     Angle,
     Color,
     DashItemList,
+    DynamicList,
     Gradient,
     Integer,
     Real,
@@ -151,7 +155,9 @@ class RectangleLayer(Layer):
         super().__init__("rectangle", version="0.1", desc=desc, **kwargs)
 
 
-class _ShapeLayer(Layer):
+class _FillLayer(Layer):
+    """Shared parameters for Synfig's filled geometric layers."""
+
     color = Param(Color)
     origin = Param(Vector)
     invert = Param(Boolean)
@@ -159,7 +165,84 @@ class _ShapeLayer(Layer):
     feather = Param(Real)
     blurtype = Param(Integer)
     winding_style = Param(Integer)
+
+
+class _ShapeLayer(_FillLayer):
+    """Shared parameters for layers whose shape is defined by a BLine."""
+
     bline = Param(Spline)
+
+
+class StarLayer(_FillLayer):
+    """Filled star shape (also supports regular 2N-sided polygons).
+
+    Synfig's native XML names the outer and inner radii ``radius1`` and
+    ``radius2``. The ``outer_radius`` and ``inner_radius`` properties are
+    friendlier Python aliases for those same parameters.
+    """
+
+    radius1 = Param(Real)
+    radius2 = Param(Real)
+    angle = Param(Angle)
+    points = Param(Integer)
+    regular_polygon = Param(Boolean)
+
+    @property
+    def outer_radius(self) -> Property:
+        return self.radius1
+
+    @outer_radius.setter
+    def outer_radius(self, value: Any) -> None:
+        self.radius1 = value
+
+    @property
+    def inner_radius(self) -> Property:
+        return self.radius2
+
+    @inner_radius.setter
+    def inner_radius(self, value: Any) -> None:
+        self.radius2 = value
+
+    def __init__(self, desc: str = "", **kwargs: Any) -> None:
+        super().__init__("star", version="0.1", desc=desc, **kwargs)
+
+
+class PolygonLayer(_FillLayer):
+    """Filled polygon defined by an ordered list of relative vector points.
+
+    Synfig marks this layer deprecated in favor of :class:`RegionLayer`, but
+    it remains useful for reading and writing existing SIF files.
+    """
+
+    vector_list = Param(DynamicList)
+
+    def __init__(
+        self,
+        desc: str = "",
+        *,
+        points: Iterable[Any] | DynamicList | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__("polygon", version="0.1", desc=desc, **kwargs)
+        if points is not None:
+            self.points = points
+
+    @property
+    def points(self) -> Property:
+        """The vector-list parameter (a ``Property`` wrapping DynamicList)."""
+        return self.vector_list
+
+    @points.setter
+    def points(self, values: Iterable[Any] | DynamicList) -> None:
+        if isinstance(values, DynamicList):
+            if values.type not in (None, "vector"):
+                raise ValueError("Polygon vector_list must have type 'vector'")
+            values = values.items
+        try:
+            vectors = tuple(Vector.coerce(value) for value in values)
+        except TypeError:
+            raise TypeError("Polygon points must be an iterable of 2D vectors") from None
+        self.vector_list = DynamicList(vectors, type="vector")
 
 
 class RegionLayer(_ShapeLayer):
