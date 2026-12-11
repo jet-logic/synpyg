@@ -827,6 +827,91 @@ class Transformation(Value):
         return element
 
 
+class Bone(Value):
+    """A reference to a canvas bone object.
+
+    Synfig stores a Bone value as ``<bone type="bone_object" guid="…"/>``.
+    The actual editable bone definition (its name, parent, transform and
+    setup values) lives separately in the root canvas ``<bones>`` section.
+    This value therefore holds the bone GUID rather than duplicating that
+    definition.
+    """
+
+    tag = "bone"
+    animatable = False
+
+    def __init__(self, guid: str, *, id: str | None = None):
+        if not isinstance(guid, str) or not guid:
+            raise ValueError("Bone requires a non-empty GUID string")
+        super().__init__(id=id, guid=guid)
+        self.data = guid
+
+    @classmethod
+    def check_value(cls, value: Any) -> Self:
+        if isinstance(value, cls):
+            return value
+        if isinstance(value, str):
+            return cls(value)
+        if isinstance(value, Mapping):
+            return cls(**value)
+        raise ValueError("Bone expects a non-empty GUID string or a mapping")
+
+    @property
+    def bone_guid(self) -> str:
+        """The GUID identifying the bone definition in the canvas."""
+        return self.guid
+
+    def to_xml_element(self, et: Any) -> Any:
+        return et.Element("bone", {"type": "bone_object", **self._xml_attrs()})
+
+
+class BonePair(Value):
+    """An ordered pair of bone references (Synfig ``pair_bone_object_bone_object``)."""
+
+    tag = "composite"
+    type_name = "pair_bone_object_bone_object"
+    animatable = False
+
+    def __init__(self, first: Any, second: Any = None, **kwargs: Any) -> None:
+        super().__init__(**kwargs)
+        if isinstance(first, BonePair) and second is None:
+            first, second = first.first, first.second
+        elif second is None and isinstance(first, Mapping):
+            first, second = first["first"], first["second"]
+        elif second is None and isinstance(first, (tuple, list)) and len(first) == 2:
+            first, second = first
+        if second is None:
+            raise ValueError("BonePair expects first and second Bone values")
+        self.data = (Bone.coerce(first), Bone.coerce(second))
+
+    @classmethod
+    def check_value(cls, value: Any) -> Self:
+        if isinstance(value, cls):
+            return value
+        if isinstance(value, Mapping):
+            return cls(**value)
+        if isinstance(value, (tuple, list)) and len(value) == 2:
+            return cls(*value)
+        raise ValueError("BonePair expects two Bone values")
+
+    @property
+    def first(self) -> Bone:
+        return self.data[0]
+
+    @property
+    def second(self) -> Bone:
+        return self.data[1]
+
+    def to_xml_element(self, et: Any) -> Any:
+        element = et.Element(
+            "composite", {"type": self.type_name, **self._xml_attrs()}
+        )
+        for name, bone in (("first", self.first), ("second", self.second)):
+            child = et.SubElement(element, name)
+            child.append(bone.to_xml_element(et))
+        return element
+
+
 class Matrix(Value):
     """Synfig 3x3 Matrix value."""
 

@@ -77,6 +77,8 @@ from .timeutil import tosec
 from .kinds import Boolean as BooleanKind
 from .value import (
     Angle,
+    Bone,
+    BonePair,
     Boolean,
     Color,
     DashItem,
@@ -185,6 +187,7 @@ _VALUE_TYPES: dict[str, type[Value]] = {
         String,
         Angle,
         Time,
+        Bone,
         Color,
         Gradient,
         Vector,
@@ -407,6 +410,46 @@ def _parse_value_inner(element: ET.Element, *, fps: float, where: str) -> Value 
     if tag in _NODE_TYPES:
         return _parse_value_node(element, fps=fps, where=where)
 
+    if tag == "bone":
+        if element.get("type") != "bone_object":
+            raise UnsupportedValueError(
+                f"{where}: unsupported bone representation "
+                f"type={element.get('type')!r}"
+            )
+        guid = element.get("guid")
+        if not guid:
+            raise SIFParseError(f"{where}: <bone type='bone_object'> needs a GUID")
+        if len(element):
+            raise SIFParseError(f"{where}: bone object references cannot contain children")
+        try:
+            return Bone(guid, id=element.get("id"))
+        except (TypeError, ValueError) as exc:
+            raise SIFParseError(f"{where}: invalid bone reference: {exc}") from exc
+
+    if tag == "composite" and element.get("type") == BonePair.type_name:
+        parsed = {}
+        for name in ("first", "second"):
+            matches = element.findall(name)
+            if len(matches) != 1:
+                raise SIFParseError(
+                    f"{where}: expected exactly one <{name}> in {BonePair.type_name}"
+                )
+            wrapper = matches[0]
+            if len(wrapper) != 1:
+                raise SIFParseError(f"{where}/{name}: expected one bone value")
+            value = _parse_any_value(
+                wrapper[0], fps=fps, where=f"{where}/{name}/{wrapper[0].tag}"
+            )
+            if not isinstance(value, Bone):
+                raise SIFParseError(f"{where}/{name}: expected a Bone value")
+            parsed[name] = value
+        if len(element) != 2:
+            raise SIFParseError(f"{where}: unexpected child in {BonePair.type_name}")
+        try:
+            return BonePair(**parsed, **identity)
+        except (TypeError, ValueError) as exc:
+            raise SIFParseError(f"{where}: invalid bone pair: {exc}") from exc
+
     value_type = _VALUE_TYPES.get(tag)
     if value_type is None:
         raise UnsupportedValueError(f"{where}: unsupported value element <{tag}>")
@@ -535,6 +578,8 @@ def _parse_value(element: ET.Element, *, fps: float, where: str) -> Value | Anim
             "dilist": {"id", "guid", "type", "loop"},
             "transformation": {"id", "guid"},
             "matrix": {"id", "guid"},
+            "bone": {"id", "guid", "type"},
+            "composite": {"id", "guid", "type"},
             "list": {"id", "guid"},
             "dynamic_list": {"id", "guid", "type"},
         }.get(element.tag, {"id", "guid"})
