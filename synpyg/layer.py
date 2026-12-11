@@ -449,7 +449,7 @@ _CATEGORY_EXPORTS = {
     "shapes": {
         "CircleLayer", "RectangleLayer", "StarLayer", "PolygonLayer",
         "RegionLayer", "OutlineLayer", "AdvancedOutlineLayer",
-        "CheckerBoardLayer", "CheckerboardLayer",
+        "CheckerBoardLayer", "CheckerboardLayer", "PlantLayer",
     },
     "transforms": {
         "TranslateLayer", "RotateLayer", "ZoomLayer", "ScaleLayer", "StretchLayer",

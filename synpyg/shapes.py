@@ -11,6 +11,7 @@ from .value import (
     Color,
     DashItemList,
     DynamicList,
+    Gradient,
     Integer,
     Real,
     Spline,
@@ -61,6 +62,138 @@ class _ShapeLayer(_FillLayer):
     """Shared parameters for layers whose shape is defined by a BLine."""
 
     bline = Param(Spline)
+
+
+class PlantLayer(Layer):
+    """Procedural plant grown along a Synfig BLine spline.
+
+    The SIF vocabulary uses ``bline``, ``velocity``, ``perp_velocity`` and
+    ``size``. The friendlier ``vertices``, ``tangential_velocity``,
+    ``perpendicular_velocity`` and ``stem_size`` aliases mirror the labels in
+    Synfig's documentation.
+    """
+
+    PARAM_ALIASES = {
+        "vertices": "bline",
+        "tangential_velocity": "velocity",
+        "perpendicular_velocity": "perp_velocity",
+        "stem_size": "size",
+    }
+
+    bline = Param(Spline)
+    origin = Param(Vector)
+    gradient = Param(Gradient)
+    split_angle = Param(Angle)
+    gravity = Param(Vector)
+    velocity = Param(Real)
+    perp_velocity = Param(Real)
+    size = Param(Real)
+    size_as_alpha = Param(Boolean)
+    reverse = Param(Boolean)
+    step = Param(Real)
+    seed = Param(Integer)
+    splits = Param(Integer)
+    sprouts = Param(Integer)
+    random_factor = Param(Real)
+    drag = Param(Real)
+    use_width = Param(Boolean)
+
+    @property
+    def vertices(self) -> Property:
+        """The BLine spline, using the label shown in Synfig's UI."""
+        return self.bline
+
+    @vertices.setter
+    def vertices(self, value: Any) -> None:
+        self.bline = value
+
+    @property
+    def tangential_velocity(self) -> Property:
+        return self.velocity
+
+    @tangential_velocity.setter
+    def tangential_velocity(self, value: Any) -> None:
+        self.velocity = value
+
+    @property
+    def perpendicular_velocity(self) -> Property:
+        return self.perp_velocity
+
+    @perpendicular_velocity.setter
+    def perpendicular_velocity(self, value: Any) -> None:
+        self.perp_velocity = value
+
+    @property
+    def stem_size(self) -> Property:
+        return self.size
+
+    @stem_size.setter
+    def stem_size(self, value: Any) -> None:
+        self.size = value
+
+    def __init__(
+        self,
+        desc: str = "",
+        *,
+        bline: Any = None,
+        vertices: Any = None,
+        origin: Any = None,
+        gradient: Any = None,
+        split_angle: Any = None,
+        gravity: Any = None,
+        velocity: Any = None,
+        tangential_velocity: Any = None,
+        perp_velocity: Any = None,
+        perpendicular_velocity: Any = None,
+        size: Any = None,
+        stem_size: Any = None,
+        size_as_alpha: Any = None,
+        reverse: Any = None,
+        step: Any = None,
+        seed: Any = None,
+        splits: Any = None,
+        sprouts: Any = None,
+        random_factor: Any = None,
+        drag: Any = None,
+        use_width: Any = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__("plant", version="0.1", desc=desc, **kwargs)
+        for native_value, alias_value, native, alias in (
+            (bline, vertices, "bline", "vertices"),
+            (velocity, tangential_velocity, "velocity", "tangential_velocity"),
+            (
+                perp_velocity,
+                perpendicular_velocity,
+                "perp_velocity",
+                "perpendicular_velocity",
+            ),
+            (size, stem_size, "size", "stem_size"),
+        ):
+            if native_value is not None and alias_value is not None:
+                raise TypeError(f"specify either {native} or {alias}, not both")
+
+        self._assign_given(
+            bline=bline if bline is not None else vertices,
+            origin=origin,
+            gradient=gradient,
+            split_angle=split_angle,
+            gravity=gravity,
+            velocity=velocity if velocity is not None else tangential_velocity,
+            perp_velocity=(
+                perp_velocity if perp_velocity is not None else perpendicular_velocity
+            ),
+            size=size if size is not None else stem_size,
+            size_as_alpha=size_as_alpha,
+            reverse=reverse,
+            step=step,
+            seed=seed,
+            splits=splits,
+            sprouts=sprouts,
+            random_factor=random_factor,
+            drag=drag,
+            use_width=use_width,
+        )
 
 
 class StarLayer(_FillLayer):
@@ -185,4 +318,5 @@ CheckerboardLayer = CheckerBoardLayer
 __all__ = [
     "CircleLayer", "RectangleLayer", "StarLayer", "PolygonLayer", "RegionLayer",
     "OutlineLayer", "AdvancedOutlineLayer", "CheckerBoardLayer", "CheckerboardLayer",
+    "PlantLayer",
 ]

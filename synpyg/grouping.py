@@ -273,6 +273,14 @@ class Grouping(Base):
         self.insert_before(before, layer)
         return layer
 
+    def add_plant_layer(self, *args, before: Base | None = None, **kwargs):
+        """Add a procedural Plant layer driven by a BLine spline."""
+        from .shapes import PlantLayer
+
+        layer = PlantLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
     def add_outline_layer(self, *args, before: Base | None = None, **kwargs):
         from .shapes import OutlineLayer
 
