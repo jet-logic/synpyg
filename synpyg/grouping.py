@@ -171,6 +171,34 @@ class Grouping(Base):
         self.insert_before(before, layer)
         return layer
 
+    def add_sound_layer(
+        self,
+        filename: str | os.PathLike[str],
+        *args,
+        before: Base | None = None,
+        **kwargs,
+    ):
+        """Add a Sound layer referencing an external audio file."""
+        from .layer import SoundLayer
+
+        layer = SoundLayer(*args, filename=filename, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_bevel_layer(self, *args, before: Base | None = None, **kwargs):
+        from .stylize import BevelLayer
+
+        layer = BevelLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_shade_layer(self, *args, before: Base | None = None, **kwargs):
+        from .stylize import ShadeLayer
+
+        layer = ShadeLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
     def add_text_layer(self, *args, before: Base | None = None, **kwargs):
         from .layer import TextLayer
 

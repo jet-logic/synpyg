@@ -147,6 +147,58 @@ class ImportImageLayer(Layer):
 ImportLayer = ImportImageLayer
 
 
+
+
+class SoundLayer(Layer):
+    """Reference an external audio file in the canvas timeline.
+
+    Synfig's Sound layer is not a rendered image layer; audio playback is
+    handled by Synfig's sound support and can be mixed/rendered separately.
+    """
+
+    filename = Param(String)
+    delay = Param(Time)
+    volume = Param(Real)
+
+    @property
+    def file_path(self) -> Property:
+        """Friendly alias for the native ``filename`` parameter."""
+        return self.filename
+
+    @file_path.setter
+    def file_path(self, value: Any) -> None:
+        self.filename = value
+
+    def __setattr__(self, key: str, value: Any) -> None:
+        if key == "filename" and value is not None and not isinstance(value, str):
+            try:
+                value = os.fsdecode(os.fspath(value))
+            except TypeError:
+                raise TypeError(
+                    "filename must be a string or path-like object"
+                ) from None
+        super().__setattr__(key, value)
+
+    def __init__(
+        self,
+        desc: str = "",
+        *,
+        filename: str | os.PathLike[str] | None = None,
+        file_path: str | os.PathLike[str] | None = None,
+        delay: Any = None,
+        volume: Any = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__("sound", version="0.1", desc=desc, **kwargs)
+        if filename is not None and file_path is not None:
+            raise TypeError("specify either filename or file_path, not both")
+        self._assign_given(
+            filename=filename if filename is not None else file_path,
+            delay=delay,
+            volume=volume,
+        )
+
+
 class SolidColorLayer(Layer):
     color = Param(Color)
 
@@ -287,6 +339,7 @@ _CATEGORY_EXPORTS = {
         "ConicalGradientLayer", "SpiralGradientLayer", "CurveGradientLayer",
         "NoiseGradientLayer", "NoiseLayer",
     },
+    "stylize": {"BevelLayer", "ShadeLayer"},
     "distortions": {
         "TwirlLayer", "InsideOutLayer", "CurveWarpLayer", "SpherizeLayer",
         "WarpLayer", "PerspectiveLayer",
@@ -313,7 +366,7 @@ def __dir__():
 
 
 __all__ = [
-    "Layer", "ImportImageLayer", "ImportLayer", "SolidColorLayer", "TextLayer",
+    "Layer", "ImportImageLayer", "ImportLayer", "SoundLayer", "SolidColorLayer", "TextLayer",
     "GroupLayer", "PasteCanvasLayer",
     *sorted(set(_EXPORT_TO_MODULE)),
 ]

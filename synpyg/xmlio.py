@@ -23,6 +23,7 @@ from .layer import (
     ImportImageLayer,
     Layer,
     SolidColorLayer,
+    SoundLayer,
     TextLayer,
 )
 from .blurs import BlurLayer, MotionBlurLayer, RadialBlurLayer
@@ -60,6 +61,7 @@ from .shapes import (
     StarLayer,
 )
 from .transforms import RotateLayer, StretchLayer, TranslateLayer, ZoomLayer
+from .stylize import BevelLayer, ShadeLayer
 
 from .ref import Ref
 from .timeutil import tosec
@@ -111,6 +113,9 @@ _LAYER_TYPES: dict[str, type[Layer]] = {
     "solid_color": SolidColorLayer,
     "import": ImportImageLayer,
     "text": TextLayer,
+    "sound": SoundLayer,
+    "bevel": BevelLayer,
+    "shade": ShadeLayer,
     "star": StarLayer,
     "polygon": PolygonLayer,
     "circle": CircleLayer,
