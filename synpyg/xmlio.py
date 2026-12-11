@@ -19,11 +19,14 @@ from .base import Param, Property
 from .canvas import Canvas, CanvasKeyframe
 from .fields import Attr
 from .layer import (
+    DuplicateLayer,
+    FilterGroupLayer,
     GroupLayer,
     ImportImageLayer,
     Layer,
     SolidColorLayer,
     SoundLayer,
+    SwitchLayer,
     TextLayer,
     XorPatternLayer,
 )
@@ -43,7 +46,9 @@ from .filters import (
     Halftone2Layer,
     Halftone3Layer,
     LumaKeyLayer,
+    SuperSampleLayer,
 )
+from .fractals import JuliaLayer, MandelbrotLayer, MetaballsLayer
 from .gradients import (
     ConicalGradientLayer,
     CurveGradientLayer,
@@ -93,7 +98,7 @@ from .value import (
     WidthPoint,
     WidthPointList,
 )
-from .valuenode import Add, Divide, Multiply, Step, Subtract, Switch
+from .valuenode import Add, Divide, DuplicateIndex, Multiply, Step, Subtract, Switch
 
 
 class SIFParseError(ValueError):
@@ -117,6 +122,13 @@ _LAYER_TYPES: dict[str, type[Layer]] = {
     "import": ImportImageLayer,
     "text": TextLayer,
     "sound": SoundLayer,
+    "duplicate": DuplicateLayer,
+    "switch": SwitchLayer,
+    "filter_group": FilterGroupLayer,
+    "super_sample": SuperSampleLayer,
+    "mandelbrot": MandelbrotLayer,
+    "julia": JuliaLayer,
+    "metaballs": MetaballsLayer,
     "xor_pattern": XorPatternLayer,
     "bevel": BevelLayer,
     "shade": ShadeLayer,
@@ -185,7 +197,7 @@ _VALUE_TYPES: dict[str, type[Value]] = {
     )
 }
 _NODE_TYPES = {
-    cls.node_type: cls for cls in (Add, Subtract, Multiply, Divide, Switch, Step)
+    cls.node_type: cls for cls in (Add, Subtract, Multiply, Divide, Switch, Step, DuplicateIndex)
 }
 
 
@@ -615,6 +627,7 @@ def _parse_value_node(element: ET.Element, *, fps: float, where: str) -> Value:
         "divide": ("lhs", "rhs"),
         "switch": ("condition", "if_true", "if_false"),
         "step": ("time", "before", "after"),
+        "duplicate": ("from", "to", "step"),
     }[element.tag]
     for name in link_names:
         if name in element.attrib:

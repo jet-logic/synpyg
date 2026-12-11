@@ -1,6 +1,6 @@
 """Basic Math & Logic ValueNodes for Synfig."""
 
-from .value import ValueNode
+from .value import Real, ValueNode
 from .ref import Ref
 
 
@@ -59,3 +59,59 @@ class Step(ValueNode):
         self.links["time"] = time
         self.links["before"] = before
         self.links["after"] = after
+
+
+class DuplicateIndex(ValueNode):
+    """Index range consumed by Synfig's Duplicate layer.
+
+    The native ValueNode tag is ``duplicate`` and its three links are named
+    ``from``, ``to`` and ``step``. Python cannot use ``from`` as a keyword
+    argument, so the public constructor uses ``start`` and ``end``; XML parsing
+    can still pass the native names through ``**kwargs``.
+    """
+
+    node_type = "duplicate"
+
+    def __init__(self, start=0.0, end=3.0, step=1.0, **kwargs):
+        identity = {
+            name: kwargs.pop(name)
+            for name in ("id", "guid")
+            if name in kwargs
+        }
+        start = kwargs.pop("from", kwargs.pop("from_value", start))
+        end = kwargs.pop("to", kwargs.pop("to_value", end))
+        if kwargs:
+            unknown = ", ".join(sorted(kwargs))
+            raise TypeError(f"unexpected DuplicateIndex argument(s): {unknown}")
+        super().__init__(**identity)
+        self.links["from"] = (
+            start if isinstance(start, Ref) else Real.coerce(start)
+        )
+        self.links["to"] = end if isinstance(end, Ref) else Real.coerce(end)
+        self.links["step"] = step if isinstance(step, Ref) else Real.coerce(step)
+
+    @classmethod
+    def check_value(cls, value):
+        if isinstance(value, cls):
+            return value
+        if isinstance(value, dict):
+            return cls(**value)
+        if isinstance(value, (tuple, list)) and len(value) == 3:
+            return cls(*value)
+        raise ValueError("DuplicateIndex expects (from, to, step) or a mapping")
+
+    @property
+    def start(self):
+        return self.links["from"]
+
+    @property
+    def end(self):
+        return self.links["to"]
+
+    @property
+    def step(self):
+        return self.links["step"]
+
+
+# Descriptive alias for code that wants to distinguish this from the layer.
+DuplicateIndexValueNode = DuplicateIndex

@@ -7,6 +7,7 @@ from .grouping import Grouping
 from .ref import Ref
 from .value import Color, Integer, Real, Time, Vector, Boolean, String, Transformation
 from .attrs import BoolAttr, StringAttr
+from .valuenode import DuplicateIndex
 
 
 class Layer(WithFields, WithXML, Base):
@@ -238,6 +239,27 @@ class XorPatternLayer(Layer):
 XORPatternLayer = XorPatternLayer
 
 
+class DuplicateLayer(Layer):
+    """Duplicate the layers below this layer using a native index ValueNode."""
+
+    index = Param(DuplicateIndex)
+
+    def __init__(
+        self,
+        desc: str = "",
+        *,
+        index: Any = None,
+        start: Any = 0.0,
+        end: Any = 3.0,
+        step: Any = 1.0,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__("duplicate", version="0.1", desc=desc, **kwargs)
+        if index is not None and (start, end, step) != (0.0, 3.0, 1.0):
+            raise TypeError("specify either index or start/end/step, not both")
+        self.index = index if index is not None else DuplicateIndex(start, end, step)
+
+
 class SolidColorLayer(Layer):
     color = Param(Color)
 
@@ -357,6 +379,70 @@ class GroupLayer(Layer, Grouping):
 # Synfig registers the PasteCanvas name as an alias for its group layer.
 PasteCanvasLayer = GroupLayer
 
+
+class SwitchLayer(GroupLayer):
+    """A nested canvas that displays the child layer with a selected name."""
+
+    layer_name = Param(String)
+    layer_depth = Param(Integer)
+
+    @property
+    def active_layer_name(self) -> Property:
+        return self.layer_name
+
+    @active_layer_name.setter
+    def active_layer_name(self, value: Any) -> None:
+        self.layer_name = value
+
+    @property
+    def active_layer_depth(self) -> Property:
+        return self.layer_depth
+
+    @active_layer_depth.setter
+    def active_layer_depth(self, value: Any) -> None:
+        self.layer_depth = value
+
+    def __init__(
+        self,
+        desc: str = "",
+        *,
+        canvas: Canvas | None = None,
+        layer_name: str | None = None,
+        layer_depth: int | None = None,
+        active_layer_name: str | None = None,
+        active_layer_depth: int | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(desc, canvas=canvas, **kwargs)
+        self.layer_type = "switch"
+        self.version = "0.0"
+        if layer_name is not None and active_layer_name is not None:
+            raise TypeError("specify either layer_name or active_layer_name, not both")
+        if layer_depth is not None and active_layer_depth is not None:
+            raise TypeError("specify either layer_depth or active_layer_depth, not both")
+        self._assign_given(
+            layer_name=(layer_name if layer_name is not None else active_layer_name),
+            layer_depth=(layer_depth if layer_depth is not None else active_layer_depth),
+        )
+
+
+SwitchGroupLayer = SwitchLayer
+
+
+class FilterGroupLayer(GroupLayer):
+    """A paste-canvas container that combines child filters as one effect."""
+
+    def __init__(
+        self,
+        desc: str = "",
+        *,
+        canvas: Canvas | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(desc, canvas=canvas, **kwargs)
+        self.layer_type = "filter_group"
+        self.version = "0.1"
+
 # Concrete layer classes live in category modules. These lazy exports keep
 # historical imports such as ``from synpyg.layer import CircleLayer`` working.
 _CATEGORY_EXPORTS = {
@@ -371,8 +457,9 @@ _CATEGORY_EXPORTS = {
     "blurs": {"MotionBlurLayer", "BlurLayer", "RadialBlurLayer"},
     "filters": {
         "ColorCorrectLayer", "ChromaKeyLayer", "LumaKeyLayer",
-        "Halftone2Layer", "Halftone3Layer", "ClampLayer",
+        "Halftone2Layer", "Halftone3Layer", "ClampLayer", "SuperSampleLayer",
     },
+    "fractals": {"MandelbrotLayer", "JuliaLayer", "MetaballsLayer"},
     "gradients": {
         "_GradientLayer", "LinearGradientLayer", "RadialGradientLayer",
         "ConicalGradientLayer", "SpiralGradientLayer", "CurveGradientLayer",
@@ -405,7 +492,9 @@ def __dir__():
 
 
 __all__ = [
-    "Layer", "ImportImageLayer", "ImportLayer", "SoundLayer", "SolidColorLayer", "TextLayer",
-    "GroupLayer", "PasteCanvasLayer", "XorPatternLayer", "XORPatternLayer",
+    "Layer", "ImportImageLayer", "ImportLayer", "SoundLayer", "DuplicateLayer",
+    "SolidColorLayer", "TextLayer", "GroupLayer", "PasteCanvasLayer",
+    "SwitchLayer", "SwitchGroupLayer", "FilterGroupLayer",
+    "XorPatternLayer", "XORPatternLayer",
     *sorted(set(_EXPORT_TO_MODULE)),
 ]

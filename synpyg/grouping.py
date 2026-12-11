@@ -538,6 +538,59 @@ class Grouping(Base):
         self.insert_before(before, layer)
         return layer
 
+    def add_super_sample_layer(self, *args, before: Base | None = None, **kwargs):
+        from .filters import SuperSampleLayer
+
+        layer = SuperSampleLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_duplicate_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import DuplicateLayer
+
+        layer = DuplicateLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_switch_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import SwitchLayer
+
+        layer = SwitchLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_switch_group_layer(self, *args, before: Base | None = None, **kwargs):
+        """Alias for :meth:`add_switch_layer`."""
+        return self.add_switch_layer(*args, before=before, **kwargs)
+
+    def add_filter_group_layer(self, *args, before: Base | None = None, **kwargs):
+        from .layer import FilterGroupLayer
+
+        layer = FilterGroupLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_mandelbrot_layer(self, *args, before: Base | None = None, **kwargs):
+        from .fractals import MandelbrotLayer
+
+        layer = MandelbrotLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_julia_layer(self, *args, before: Base | None = None, **kwargs):
+        from .fractals import JuliaLayer
+
+        layer = JuliaLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_metaballs_layer(self, *args, before: Base | None = None, **kwargs):
+        from .fractals import MetaballsLayer
+
+        layer = MetaballsLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
     def add_external_canvas_layer(
         self, use: str, *args, before: Base | None = None, **kwargs
     ):

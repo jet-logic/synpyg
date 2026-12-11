@@ -59,6 +59,22 @@ class LumaKeyLayer(Layer):
         super().__init__("lumakey", version="0.2", desc=desc, **kwargs)
 
 
+class SuperSampleLayer(Layer):
+    """Render lower layers at a larger sample grid and downsample them.
+
+    The current native ``super_sample`` layer schema exposes only width and
+    height. Older manual pages mention additional renderer switches; unknown
+    parameters from those files are preserved by the XML parser.
+    """
+
+    width = Param(Integer)
+    height = Param(Integer)
+
+    def __init__(self, desc="", *, width=2, height=2, **kwargs):
+        super().__init__("super_sample", version="0.2", desc=desc, **kwargs)
+        self._assign_given(width=width, height=height)
+
+
 class ClampLayer(Layer):
     """Clamp rendered color/alpha components to a configurable range."""
 
@@ -187,5 +203,5 @@ class Halftone3Layer(Layer):
 
 __all__ = [
     "ColorCorrectLayer", "ChromaKeyLayer", "LumaKeyLayer", "Halftone2Layer",
-    "Halftone3Layer", "ClampLayer", "HalftoneType",
+    "Halftone3Layer", "ClampLayer", "SuperSampleLayer", "HalftoneType",
 ]
