@@ -405,6 +405,26 @@ class Grouping(Base):
         self.insert_before(before, layer)
         return layer
 
+    def add_noise_distort_layer(self, *args, before: Base | None = None, **kwargs):
+        """Add a procedural Noise Distort layer."""
+        from .distortions import NoiseDistortLayer
+
+        layer = NoiseDistortLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_xor_pattern_layer(self, *args, before: Base | None = None, **kwargs):
+        """Add an XOR Pattern layer (native SIF type ``xor_pattern``)."""
+        from .layer import XorPatternLayer
+
+        layer = XorPatternLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_xorpattern_layer(self, *args, before: Base | None = None, **kwargs):
+        """Spelling alias for :meth:`add_xor_pattern_layer`."""
+        return self.add_xor_pattern_layer(*args, before=before, **kwargs)
+
     def add_twirl_layer(self, *args, before: Base | None = None, **kwargs):
         from .distortions import TwirlLayer
 

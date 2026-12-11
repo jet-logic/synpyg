@@ -25,11 +25,13 @@ from .layer import (
     SolidColorLayer,
     SoundLayer,
     TextLayer,
+    XorPatternLayer,
 )
 from .blurs import BlurLayer, MotionBlurLayer, RadialBlurLayer
 from .distortions import (
     CurveWarpLayer,
     InsideOutLayer,
+    NoiseDistortLayer,
     SpherizeLayer,
     TwirlLayer,
     WarpLayer,
@@ -114,6 +116,7 @@ _LAYER_TYPES: dict[str, type[Layer]] = {
     "import": ImportImageLayer,
     "text": TextLayer,
     "sound": SoundLayer,
+    "xor_pattern": XorPatternLayer,
     "bevel": BevelLayer,
     "shade": ShadeLayer,
     "star": StarLayer,
@@ -145,6 +148,7 @@ _LAYER_TYPES: dict[str, type[Layer]] = {
     "twirl": TwirlLayer,
     "inside_out": InsideOutLayer,
     "curve_warp": CurveWarpLayer,
+    "noise_distort": NoiseDistortLayer,
     "spherize": SpherizeLayer,
     "warp": WarpLayer,
     "clamp": ClampLayer,

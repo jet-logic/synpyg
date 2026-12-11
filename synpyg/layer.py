@@ -199,6 +199,45 @@ class SoundLayer(Layer):
         )
 
 
+class XorPatternLayer(Layer):
+    """Generate Synfig's repeating XOR pattern (native type ``xor_pattern``)."""
+
+    PARAM_ALIASES = {"offset": "origin"}
+
+    origin = Param(Vector)
+    size = Param(Vector)
+
+    @property
+    def offset(self) -> Property:
+        """Alias for the native ``origin`` parameter."""
+        return self.origin
+
+    @offset.setter
+    def offset(self, value: Any) -> None:
+        self.origin = value
+
+    def __init__(
+        self,
+        desc: str = "",
+        *,
+        origin: Any = None,
+        offset: Any = None,
+        size: Any = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__("xor_pattern", version="0.1", desc=desc, **kwargs)
+        if origin is not None and offset is not None:
+            raise TypeError("specify either origin or offset, not both")
+        self._assign_given(
+            origin=origin if origin is not None else offset,
+            size=size,
+        )
+
+
+# Capitalization alias for callers who prefer the original acronym.
+XORPatternLayer = XorPatternLayer
+
+
 class SolidColorLayer(Layer):
     color = Param(Color)
 
@@ -342,7 +381,7 @@ _CATEGORY_EXPORTS = {
     "stylize": {"BevelLayer", "ShadeLayer"},
     "distortions": {
         "TwirlLayer", "InsideOutLayer", "CurveWarpLayer", "SpherizeLayer",
-        "WarpLayer", "PerspectiveLayer",
+        "WarpLayer", "PerspectiveLayer", "NoiseDistortLayer",
     },
 }
 _EXPORT_TO_MODULE = {
@@ -367,6 +406,6 @@ def __dir__():
 
 __all__ = [
     "Layer", "ImportImageLayer", "ImportLayer", "SoundLayer", "SolidColorLayer", "TextLayer",
-    "GroupLayer", "PasteCanvasLayer",
+    "GroupLayer", "PasteCanvasLayer", "XorPatternLayer", "XORPatternLayer",
     *sorted(set(_EXPORT_TO_MODULE)),
 ]

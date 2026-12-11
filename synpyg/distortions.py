@@ -347,6 +347,87 @@ PerspectiveLayer = WarpLayer
 
 
 
+class NoiseDistortLayer(Layer):
+    """Displace lower layers using procedural noise.
+
+    Native parameters are ``displacement``, ``size``, ``seed``, ``smooth``,
+    ``detail``, ``speed`` and ``turbulent``.  The longer Python aliases mirror
+    Synfig's UI labels without changing the SIF parameter names.
+    """
+
+    PARAM_ALIASES = {
+        "random_seed": "seed",
+        "interpolation": "smooth",
+        "animation_speed": "speed",
+    }
+
+    displacement = Param(Vector)
+    size = Param(Vector)
+    seed = Param(Integer)
+    smooth = Param(Integer)
+    detail = Param(Integer)
+    speed = Param(Real)
+    turbulent = Param(Boolean)
+
+    @property
+    def random_seed(self) -> Property:
+        return self.seed
+
+    @random_seed.setter
+    def random_seed(self, value: Any) -> None:
+        self.seed = value
+
+    @property
+    def interpolation(self) -> Property:
+        return self.smooth
+
+    @interpolation.setter
+    def interpolation(self, value: Any) -> None:
+        self.smooth = value
+
+    @property
+    def animation_speed(self) -> Property:
+        return self.speed
+
+    @animation_speed.setter
+    def animation_speed(self, value: Any) -> None:
+        self.speed = value
+
+    def __init__(
+        self,
+        desc: str = "",
+        *,
+        displacement: Any = None,
+        size: Any = None,
+        seed: Any = None,
+        random_seed: Any = None,
+        smooth: Any = None,
+        interpolation: Any = None,
+        detail: Any = None,
+        speed: Any = None,
+        animation_speed: Any = None,
+        turbulent: Any = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__("noise_distort", version="0.1", desc=desc, **kwargs)
+        for primary, alias, label in (
+            (seed, random_seed, "seed"),
+            (smooth, interpolation, "interpolation"),
+            (speed, animation_speed, "animation speed"),
+        ):
+            if primary is not None and alias is not None:
+                raise TypeError(f"specify either {label} or its alias, not both")
+        self._assign_given(
+            displacement=displacement,
+            size=size,
+            seed=seed if seed is not None else random_seed,
+            smooth=smooth if smooth is not None else interpolation,
+            detail=detail,
+            speed=speed if speed is not None else animation_speed,
+            turbulent=turbulent,
+        )
+
+
 # Backwards-compatible imports. Stretch moved to ``transforms`` and Clamp to
 # ``filters`` because those are their Synfig categories.
 def __getattr__(name: str):
@@ -363,5 +444,5 @@ def __getattr__(name: str):
 
 __all__ = [
     "TwirlLayer", "InsideOutLayer", "CurveWarpLayer", "SpherizeLayer",
-    "WarpLayer", "PerspectiveLayer", "StretchLayer", "ClampLayer",
+    "WarpLayer", "PerspectiveLayer", "NoiseDistortLayer", "StretchLayer", "ClampLayer",
 ]
