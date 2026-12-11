@@ -185,6 +185,38 @@ class Grouping(Base):
         self.insert_before(before, layer)
         return layer
 
+    def add_timeloop_layer(self, *args, before: Base | None = None, **kwargs):
+        """Add a Time Loop layer using its native ``timeloop`` type."""
+        from .times import TimeLoopLayer
+
+        layer = TimeLoopLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_time_loop_layer(self, *args, before: Base | None = None, **kwargs):
+        """Spelling alias for :meth:`add_timeloop_layer`."""
+        return self.add_timeloop_layer(*args, before=before, **kwargs)
+
+    def add_stroboscope_layer(self, *args, before: Base | None = None, **kwargs):
+        """Add a Stroboscope layer."""
+        from .times import StroboscopeLayer
+
+        layer = StroboscopeLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_freetime_layer(self, *args, before: Base | None = None, **kwargs):
+        """Add a Free Time layer controlled by an animatable time parameter."""
+        from .times import FreeTimeLayer
+
+        layer = FreeTimeLayer(*args, **kwargs)
+        self.insert_before(before, layer)
+        return layer
+
+    def add_free_time_layer(self, *args, before: Base | None = None, **kwargs):
+        """Spelling alias for :meth:`add_freetime_layer`."""
+        return self.add_freetime_layer(*args, before=before, **kwargs)
+
     def add_bevel_layer(self, *args, before: Base | None = None, **kwargs):
         from .stylize import BevelLayer
 

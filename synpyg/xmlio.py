@@ -64,6 +64,7 @@ from .shapes import (
 )
 from .transforms import RotateLayer, StretchLayer, TranslateLayer, ZoomLayer
 from .stylize import BevelLayer, ShadeLayer
+from .times import FreeTimeLayer, StroboscopeLayer, TimeLoopLayer
 
 from .ref import Ref
 from .timeutil import tosec
@@ -119,6 +120,9 @@ _LAYER_TYPES: dict[str, type[Layer]] = {
     "xor_pattern": XorPatternLayer,
     "bevel": BevelLayer,
     "shade": ShadeLayer,
+    "timeloop": TimeLoopLayer,
+    "stroboscope": StroboscopeLayer,
+    "freetime": FreeTimeLayer,
     "star": StarLayer,
     "polygon": PolygonLayer,
     "circle": CircleLayer,
