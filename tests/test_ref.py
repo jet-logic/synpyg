@@ -128,10 +128,10 @@ class WaypointRefTest(unittest.TestCase):
             a.add_keyframe(0, Ref(Vector((0, 0), id="v")))
         self.assertEqual(a.waypoints, [])
 
-    # def test_waypoints_with_refs_still_sort_by_time(self):
-    #     a = Real.new_animated()
-    #     a.add_keyframe(2, Ref("b")).add_keyframe(1, Ref("a"))
-    #     self.assertEqual([w.get("use") for w in a.to_xml_element(ET)], ["a", "b"])
+    def test_waypoints_with_refs_preserve_forward_append_order(self):
+        a = Real.new_animated()
+        a.add_keyframe(1, Ref("a")).add_keyframe(2, Ref("b"))
+        self.assertEqual([w.get("use") for w in a.to_xml_element(ET)], ["a", "b"])
 
     def test_bare_waypoint(self):
         w = Waypoint()

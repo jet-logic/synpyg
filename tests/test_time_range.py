@@ -7,7 +7,8 @@ from synpyg.value import Real
 
 def animated(*times):
     a = Real.new_animated()
-    for t in times:
+    # Waypoints are append-only; keep callers' fixture times chronological.
+    for t in sorted(times):
         a.add_keyframe(t, 1.0)
     return a
 
@@ -19,10 +20,10 @@ class TimeRangeTests(unittest.TestCase):
         c.add_circle_layer().radius = 1.0
         self.assertIsNone(c.time_range())
 
-    # def test_earliest_and_latest_are_by_time_not_insertion_order(self):
-    #     c = Canvas()
-    #     c.add_circle_layer().radius = animated(3, 1, 7, 2)
-    #     self.assertEqual(c.time_range(), (1.0, 7.0))
+    def test_earliest_and_latest_follow_chronological_waypoint_order(self):
+        c = Canvas()
+        c.add_circle_layer().radius = animated(3, 1, 7, 2)
+        self.assertEqual(c.time_range(), (1.0, 7.0))
 
     def test_single_waypoint(self):
         c = Canvas()
@@ -77,33 +78,33 @@ class TimeRangeTests(unittest.TestCase):
 
 
 class FillTimeRangeTests(unittest.TestCase):
-    # def test_fills_both_times_from_animation_range(self):
-    #     c = Canvas()
-    #     c.add_circle_layer().radius = animated(3, 1, 7, 2)
+    def test_fills_both_times_from_animation_range(self):
+        c = Canvas()
+        c.add_circle_layer().radius = animated(3, 1, 7, 2)
 
-    #     self.assertIs(c.fill_time_range(), c)
-    #     self.assertEqual((c.begin_time, c.end_time), (1.0, 7.0))
+        self.assertIs(c.fill_time_range(), c)
+        self.assertEqual((c.begin_time, c.end_time), (1.0, 7.0))
 
-    # def test_preserves_explicit_begin_time(self):
-    #     c = Canvas(begin_time=0)
-    #     c.add_circle_layer().radius = animated(3, 1, 7)
+    def test_preserves_explicit_begin_time(self):
+        c = Canvas(begin_time=0)
+        c.add_circle_layer().radius = animated(3, 1, 7)
 
-    #     c.fill_time_range()
-    #     self.assertEqual((c.begin_time, c.end_time), (0.0, 7.0))
+        c.fill_time_range()
+        self.assertEqual((c.begin_time, c.end_time), (0.0, 7.0))
 
-    # def test_preserves_explicit_end_time(self):
-    #     c = Canvas(end_time=10)
-    #     c.add_circle_layer().radius = animated(3, 1, 7)
+    def test_preserves_explicit_end_time(self):
+        c = Canvas(end_time=10)
+        c.add_circle_layer().radius = animated(3, 1, 7)
 
-    #     c.fill_time_range()
-    #     self.assertEqual((c.begin_time, c.end_time), (1.0, 10.0))
+        c.fill_time_range()
+        self.assertEqual((c.begin_time, c.end_time), (1.0, 10.0))
 
-    # def test_preserves_both_explicit_times(self):
-    #     c = Canvas(begin_time=0, end_time=20)
-    #     c.add_circle_layer().radius = animated(3, 1, 7)
+    def test_preserves_both_explicit_times(self):
+        c = Canvas(begin_time=0, end_time=20)
+        c.add_circle_layer().radius = animated(3, 1, 7)
 
-    #     c.fill_time_range()
-    #     self.assertEqual((c.begin_time, c.end_time), (0.0, 20.0))
+        c.fill_time_range()
+        self.assertEqual((c.begin_time, c.end_time), (0.0, 20.0))
 
     def test_no_animation_leaves_times_unset(self):
         c = Canvas()

@@ -1,3 +1,4 @@
+from collections.abc import Iterable, Iterator
 from copy import deepcopy
 
 from .attrs import FloatAttr, InterpolationAttr, StringAttr, StringEnumAttr, TimeAttr
@@ -75,6 +76,10 @@ def _hermite(p0, p1, m0, m1, u):
 class Waypoint(WithFields, WithXML):
     # users are expected to use Animated.add_keyframe,
     value: Value | Ref  # child element (or `use`), not an XML attribute, so not a Field
+    # Intrusive doubly-linked-list pointers; these are never XML fields.
+    _prev: "Waypoint | None" = None
+    _next: "Waypoint | None" = None
+    _owner: "_WaypointChain | None" = None
     time = TimeAttr(required=True)
     before = InterpolationAttr()
     after = InterpolationAttr()
@@ -111,6 +116,206 @@ class Waypoint(WithFields, WithXML):
         parts = [f"{k}={d[k]!r}" for k in ("time", "value") if k in d]
         parts += [f"{k}={v!r}" for k, _, v in self._enum_fields() if k != "time"]
         return f"Waypoint({', '.join(parts)})"
+
+
+class _WaypointChain:
+    """Doubly linked, append-oriented storage for an animation's waypoints.
+
+    The small sequence interface keeps existing read-side usage convenient:
+    iteration is forward, ``reversed`` is backward, and integer/slice reads
+    produce the same results as a list. Mutations are intentionally limited
+    to appending and full replacement (the latter is used by action rollback).
+    """
+
+    __slots__ = ("_first", "_last", "_length")
+
+    def __init__(self) -> None:
+        self._first: Waypoint | None = None
+        self._last: Waypoint | None = None
+        self._length = 0
+
+    @property
+    def first(self) -> Waypoint | None:
+        return self._first
+
+    @property
+    def last(self) -> Waypoint | None:
+        return self._last
+
+    def __len__(self) -> int:
+        return self._length
+
+    def __bool__(self) -> bool:
+        return self._first is not None
+
+    def __iter__(self) -> Iterator[Waypoint]:
+        current = self._first
+        while current is not None:
+            yield current
+            current = current._next
+
+    def __reversed__(self) -> Iterator[Waypoint]:
+        current = self._last
+        while current is not None:
+            yield current
+            current = current._prev
+
+    def _at(self, index: int) -> Waypoint:
+        if index < 0:
+            index += self._length
+        if index < 0 or index >= self._length:
+            raise IndexError("waypoint index out of range")
+
+        if index < self._length // 2:
+            current = self._first
+            for _ in range(index):
+                assert current is not None
+                current = current._next
+        else:
+            current = self._last
+            for _ in range(self._length - index - 1):
+                assert current is not None
+                current = current._prev
+        assert current is not None
+        return current
+
+    def __getitem__(self, index: int | slice) -> Waypoint | list[Waypoint]:
+        if isinstance(index, slice):
+            return list(self)[index]
+        if not isinstance(index, int):
+            raise TypeError("waypoint indices must be integers or slices")
+        return self._at(index)
+
+    def append(self, waypoint: Waypoint) -> None:
+        if not isinstance(waypoint, Waypoint):
+            raise TypeError(
+                f"waypoints must hold Waypoint objects, got {type(waypoint).__name__}"
+            )
+        if waypoint._owner is not None:
+            raise ValueError("a Waypoint cannot belong to more than one animation")
+        if waypoint._prev is not None or waypoint._next is not None:
+            raise ValueError("cannot append a Waypoint that is already linked")
+
+        # Enforce the same forward-only rule for direct chain appends as for
+        # Animated.add_keyframe. Missing times are retained so serialization
+        # can report the more specific malformed-Waypoint error.
+        last = self._last
+        if (
+            last is not None
+            and "time" in last.__dict__
+            and "time" in waypoint.__dict__
+            and waypoint.time < last.time
+            and not _same_time(waypoint.time, last.time)
+        ):
+            raise ValueError(
+                f"time must be incremental: {waypoint.time!r}s is before the "
+                f"previous waypoint at {last.time!r}s"
+            )
+
+        waypoint._prev = last
+        waypoint._next = None
+        waypoint._owner = self
+        if last is None:
+            self._first = waypoint
+        else:
+            last._next = waypoint
+        self._last = waypoint
+        self._length += 1
+
+    def extend(self, waypoints: Iterable[Waypoint]) -> None:
+        # Preflight the entire batch so a later bad entry cannot leave an
+        # earlier entry linked as a partial extension.
+        pending = list(waypoints)
+        last_time = self._last.__dict__.get("time") if self._last is not None else None
+        seen: set[int] = set()
+        for waypoint in pending:
+            if not isinstance(waypoint, Waypoint):
+                raise TypeError(
+                    "waypoints must hold Waypoint objects, "
+                    f"got {type(waypoint).__name__}"
+                )
+            if id(waypoint) in seen:
+                raise ValueError("a Waypoint cannot appear twice in an animation")
+            seen.add(id(waypoint))
+            if (
+                waypoint._owner is not None
+                or waypoint._prev is not None
+                or waypoint._next is not None
+            ):
+                raise ValueError("a Waypoint cannot be linked more than once")
+            if (
+                last_time is not None
+                and "time" in waypoint.__dict__
+                and waypoint.time < last_time
+                and not _same_time(waypoint.time, last_time)
+            ):
+                raise ValueError(
+                    f"time must be incremental: {waypoint.time!r}s is before the "
+                    f"previous waypoint at {last_time!r}s"
+                )
+            last_time = waypoint.__dict__.get("time")
+
+        for waypoint in pending:
+            self.append(waypoint)
+
+    def __setitem__(self, index: slice, values: Iterable[Waypoint]) -> None:
+        # Transaction rollback restores the original waypoint identities via
+        # ``waypoints[:] = snapshot``. Arbitrary splicing is deliberately not
+        # supported by the append-only timeline.
+        if index != slice(None, None, None):
+            raise TypeError("only full waypoint-chain replacement is supported")
+        replacement = list(values)
+        current_ids = {id(waypoint) for waypoint in self}
+
+        # Validate replacement before detaching the current chain.
+        seen: set[int] = set()
+        previous_time = None
+        for waypoint in replacement:
+            if not isinstance(waypoint, Waypoint):
+                raise TypeError(
+                    "waypoints must hold Waypoint objects, "
+                    f"got {type(waypoint).__name__}"
+                )
+            if id(waypoint) in seen:
+                raise ValueError("a Waypoint cannot appear twice in an animation")
+            seen.add(id(waypoint))
+            if waypoint._owner not in (None, self):
+                raise ValueError("a Waypoint cannot belong to more than one animation")
+            if waypoint._owner is self and id(waypoint) not in current_ids:
+                raise ValueError("Waypoint owner does not match this chain")
+            if waypoint._owner is None and (
+                waypoint._prev is not None or waypoint._next is not None
+            ):
+                raise ValueError("cannot insert a Waypoint that is already linked")
+            if (
+                previous_time is not None
+                and "time" in waypoint.__dict__
+                and waypoint.time < previous_time
+                and not _same_time(waypoint.time, previous_time)
+            ):
+                raise ValueError(
+                    "waypoints must be in nondecreasing time order; "
+                    f"{waypoint.time!r}s follows {previous_time!r}s"
+                )
+            previous_time = waypoint.__dict__.get("time")
+
+        for waypoint in list(self):
+            waypoint._prev = None
+            waypoint._next = None
+            waypoint._owner = None
+        self._first = self._last = None
+        self._length = 0
+        for waypoint in replacement:
+            self.append(waypoint)
+
+    def __eq__(self, other: object) -> bool:
+        try:
+            return list(self) == list(other)
+        except TypeError:
+            return False
+
+    def __repr__(self) -> str:
+        return repr(list(self))
 
 
 def _clone_value_without_identity(value: Value) -> Value:
@@ -192,7 +397,7 @@ class Animated(WithFields):
             raise TypeError(f"{kind.name} values cannot be animated")
 
         self.kind = kind
-        self.waypoints: list[Waypoint] = []
+        self.waypoints = _WaypointChain()
 
         self._assign_given(id=id, guid=guid, interpolation=interpolation)
 
@@ -264,13 +469,13 @@ class Animated(WithFields):
             waypoint.__dict__.update(attributes)
 
     def to_xml_element(self, et):
-        # Validate before serialization: the waypoint list is public and can
-        # contain hand-built or otherwise malformed entries.
-        waypoints = self._ordered_waypoints()
+        # Validate before serialization: callers may still append hand-built
+        # Waypoints directly to the linked chain.
+        self._validate_waypoints()
         attrs = {"type": self.kind.tag, **self._xml_attrs()}
         element = et.Element("animated", attrs)
 
-        for child in waypoints:
+        for child in self.waypoints:
             element.append(child.to_xml_element(et))
 
         return element
@@ -297,9 +502,12 @@ class Animated(WithFields):
         waypoint before it. A synthetic hold cannot be inserted before the
         current final waypoint.
         """
-        # Validate existing entries and their order before using the tail.
-        waypoints = self._ordered_waypoints()
-        last = waypoints[-1] if waypoints else None
+        last = self.waypoints.last
+        waypoints = self.waypoints
+        # Appending is O(1): the chain enforces the chronological invariant.
+        # Validate the tail because add=True and synthetic holds read it.
+        if last is not None:
+            self._check_waypoint(last)
 
         w = Waypoint()
         w.time = t = tosec(time)
@@ -316,8 +524,21 @@ class Animated(WithFields):
                     raise ValueError(
                         f"start time {start!r}s is after waypoint time {t!r}s"
                     )
-                start_exists = any(_same_time(wp.time, start) for wp in waypoints)
-                if not start_exists and last is not None and start < last.time and not _same_time(start, last.time):
+                start_exists = False
+                # Search back from the tail. Because the chain is chronological,
+                # no earlier node can match after we pass below ``start``.
+                for waypoint in reversed(waypoints):
+                    if _same_time(waypoint.time, start):
+                        start_exists = True
+                        break
+                    if waypoint.time < start:
+                        break
+                if (
+                    not start_exists
+                    and last is not None
+                    and start < last.time
+                    and not _same_time(start, last.time)
+                ):
                     raise ValueError(
                         f"start time must not precede the previous waypoint at {last.time!r}s"
                     )
@@ -350,7 +571,7 @@ class Animated(WithFields):
                 raise ValueError("No previous waypoint")
             w.value = self.kind.add(last.value, v)
 
-        # All validation and coercion is complete before mutating the list.
+        # All validation and coercion is complete before mutating the chain.
         if hold is not None:
             self.waypoints.append(hold)
         if merge is None:
@@ -360,17 +581,25 @@ class Animated(WithFields):
             merge._assign_given(**kwargs)
         return self
 
-    def _ordered_waypoints(self) -> list[Waypoint]:
-        """Validate and return waypoints in their stored (chronological) order."""
+    def _validate_waypoints(self) -> None:
+        """Validate waypoint contents and the forward-only time invariant."""
         previous_time = None
         for waypoint in self.waypoints:
             self._check_waypoint(waypoint)
-            if previous_time is not None and waypoint.time < previous_time and not _same_time(waypoint.time, previous_time):
+            if (
+                previous_time is not None
+                and waypoint.time < previous_time
+                and not _same_time(waypoint.time, previous_time)
+            ):
                 raise ValueError(
                     "waypoints must be in nondecreasing time order; "
                     f"{waypoint.time!r}s follows {previous_time!r}s"
                 )
             previous_time = waypoint.time
+
+    def _ordered_waypoints(self) -> list[Waypoint]:
+        """Compatibility helper returning a validated forward-order list."""
+        self._validate_waypoints()
         return list(self.waypoints)
 
     def at(self, time: float) -> Value:
@@ -387,29 +616,42 @@ class Animated(WithFields):
             raise ValueError("cyclic Animated reference while evaluating animation")
         seen.add(id(self))
         try:
-            waypoints = self._ordered_waypoints()
-            if not waypoints:
+            self._validate_waypoints()  # validate before traversing the links
+            if not self.waypoints:
                 raise ValueError("cannot evaluate an animation with no waypoints")
 
-            # Validate that every waypoint has a value; time and kind checks
-            # were performed before sorting in _ordered_waypoints().
-            for waypoint in waypoints:
+            # Validate that every waypoint has a value. Kind and ordering
+            # checks were performed by _validate_waypoints().
+            for waypoint in self.waypoints:
                 if "value" not in waypoint.__dict__:
                     raise ValueError(
                         f"animation contains a waypoint with no value "
                         f"(time={waypoint.time!r}s)"
                     )
 
-            times = [wp.time for wp in waypoints]
-            from bisect import bisect_right
+            first = self.waypoints.first
+            last = self.waypoints.last
+            assert first is not None and last is not None
 
-            right_index = bisect_right(times, time)
-            if right_index == 0:
-                return self._resolve_waypoint(waypoints[0], time, seen)
-            left = waypoints[right_index - 1]
-            if right_index == len(waypoints) or time == left.time:
+            # Start from the nearer endpoint by timeline distance. Forward
+            # samples use ``_next``; samples nearer the end use ``_prev``.
+            if time - first.time <= last.time - time:
+                left = None
+                right = first
+                while right is not None and right.time <= time:
+                    left = right
+                    right = right._next
+            else:
+                left = last
+                right = None
+                while left is not None and left.time > time:
+                    right = left
+                    left = left._prev
+
+            if left is None:
+                return self._resolve_waypoint(first, time, seen)
+            if right is None or time == left.time:
                 return self._resolve_waypoint(left, time, seen)
-            right = waypoints[right_index]
             if right.time <= left.time:
                 return self._resolve_waypoint(left, time, seen)
 
@@ -467,8 +709,8 @@ class Animated(WithFields):
 
             if after in ("ease", "halt", "manual"):
                 m0 = _scale(secant, 0.0)
-            elif after == "auto" and right_index >= 2:
-                prev = waypoints[right_index - 2]
+            elif after == "auto" and left._prev is not None:
+                prev = left._prev
                 prev_value = self._resolve_waypoint(prev, time, seen).data
                 tension = left.__dict__.get("tension", 0.0)
                 continuity = left.__dict__.get("continuity", 0.0)
@@ -483,10 +725,10 @@ class Animated(WithFields):
                     m0 = _scale(m0, duration * 1.5 / (duration * 0.5 + prev_dt))
             elif (
                 after == "clamped"
-                and right_index >= 2
-                and waypoints[right_index - 2].time < left.time
+                and left._prev is not None
+                and left._prev.time < left.time
             ):
-                prev = waypoints[right_index - 2]
+                prev = left._prev
                 prev_value = self._resolve_waypoint(prev, time, seen).data
                 m0 = _clamped_tangent(
                     prev_value, p0, p1, prev.time, left.time, right.time
@@ -496,8 +738,8 @@ class Animated(WithFields):
 
             if before in ("ease", "halt", "manual"):
                 m1 = _scale(secant, 0.0)
-            elif before == "auto" and right_index + 1 < len(waypoints):
-                nxt = waypoints[right_index + 1]
+            elif before == "auto" and right._next is not None:
+                nxt = right._next
                 next_value = self._resolve_waypoint(nxt, time, seen).data
                 tension = right.__dict__.get("tension", 0.0)
                 continuity = right.__dict__.get("continuity", 0.0)
@@ -512,10 +754,10 @@ class Animated(WithFields):
                     m1 = _scale(m1, duration * 1.5 / (duration * 0.5 + next_dt))
             elif (
                 before == "clamped"
-                and right_index + 1 < len(waypoints)
-                and waypoints[right_index + 1].time > right.time
+                and right._next is not None
+                and right._next.time > right.time
             ):
-                nxt = waypoints[right_index + 1]
+                nxt = right._next
                 next_value = self._resolve_waypoint(nxt, time, seen).data
                 m1 = _clamped_tangent(
                     p0, p1, next_value, left.time, right.time, nxt.time

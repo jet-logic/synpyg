@@ -103,14 +103,14 @@ class WorkingBehaviourTests(unittest.TestCase):
         self.assertAlmostEqual(second.waypoints[-1].time, 0.7)
         self.assertAlmostEqual(track.current_time, 0.7)
 
-    # def test_waypoint_order_is_stable_for_equal_times(self):
-    #     animated = Animated(Real)
-    #     animated.add_keyframe(1.0, 1.0).add_keyframe(1.0, 2.0)
-    #     values = [
-    #         float(node.find("real").get("value"))
-    #         for node in animated.to_xml_element(ET)
-    #     ]
-    #     self.assertEqual(values, [1.0, 2.0])
+    def test_equal_time_waypoint_appends_merge_into_tail(self):
+        animated = Animated(Real)
+        animated.add_keyframe(1.0, 1.0).add_keyframe(1.0, 2.0)
+        values = [
+            float(node.find("real").get("value"))
+            for node in animated.to_xml_element(ET)
+        ]
+        self.assertEqual(values, [2.0])
 
 
 if __name__ == "__main__":

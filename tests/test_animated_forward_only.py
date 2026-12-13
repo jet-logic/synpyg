@@ -1,5 +1,4 @@
 import unittest
-from xml.etree import ElementTree as ET
 
 from synpyg.animated import Animated, Waypoint
 from synpyg.value import Real
@@ -48,9 +47,15 @@ class StrictForwardInsertionTests(unittest.TestCase):
         earlier = Waypoint()
         earlier.time = 1
         earlier.value = Real(1)
-        animated.waypoints.extend([later, earlier])
-        with self.assertRaisesRegex(ValueError, "nondecreasing time order"):
-            animated.to_xml_element(ET)
+        animated.waypoints.append(later)
+        with self.assertRaisesRegex(ValueError, "time must be incremental"):
+            animated.waypoints.append(earlier)
+        # A failed append leaves the chain untouched.
+        self.assertEqual(list(animated.waypoints), [later])
+        self.assertIsNone(later._prev)
+        self.assertIsNone(later._next)
+        self.assertIs(animated.waypoints.first, later)
+        self.assertIs(animated.waypoints.last, later)
 
 
 if __name__ == "__main__":
