@@ -111,9 +111,10 @@ class AnimatedAtTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cyclic"):
             cyclic_a.at(0)
 
-    def test_waypoints_are_evaluated_in_time_order(self):
+    def test_out_of_order_waypoint_insertion_is_rejected(self):
         a = Animated(Real).add_keyframe(2, 20, after="linear")
-        a.add_keyframe(0, 0)
+        with self.assertRaisesRegex(ValueError, "time must be incremental"):
+            a.add_keyframe(0, 0)
         a.add_keyframe(4, 40, before="linear")
         self.assertEqual(a.at(3).data, 30.0)
 

@@ -73,10 +73,18 @@ class _Item:
 
 
 def _supply(items: list[_Item]) -> Finalizer:
+    # Composite actions must expose the union of every child's mutation
+    # targets so Track.feed() can snapshot them before running any child.
+    targets = {}
+    for item in items:
+        for target in getattr(item.call, "_transaction_targets", ()):
+            targets.setdefault(id(target), target)
+
     def supply(track: Track, start: float, end: float):
         for item in items:
             item.call(track, item.start, item.end)
 
+    supply._transaction_targets = tuple(targets.values())
     return supply
 
 
@@ -105,6 +113,11 @@ def ToA(
     def run(track: Track, s: float, e: float):
         for prop in _items:
             prop.add_keyframe(e, v, start=s, **kwargs)
+
+    # Track.feed() uses this declaration to snapshot all affected targets
+    # before executing the finalizer. Composite actions propagate it in
+    # _supply(), including through arbitrarily nested Seq/Par containers.
+    run._transaction_targets = _items
 
     def resolve(start: float, base_time: float, hint_dur: float) -> RangeEtc:
         # A resolver fixes its duration the first time it is resolved. ParE
@@ -198,8 +211,8 @@ def Seq(
 ) -> Proxy:
     """Run child actions in sequence.
 
-    If a child raises, previously completed children remain applied, later
-    children are skipped, and the exception propagates. No rollback occurs.
+    If a child raises, mutations made by this action are rolled back and the
+    exception propagates. Later children are skipped.
     """
     return lambda track: SeqA(track, *args, stagger=stagger, delay=delay, dur=dur)
 
@@ -207,9 +220,8 @@ def Seq(
 def Par(*args: Proxy, dur: Optional[float] = None) -> Proxy:
     """Run child actions from the same start time.
 
-    Finalizers run in declaration order. If one raises, prior mutations
-    remain, later finalizers are skipped, and the exception propagates.
-    No rollback occurs.
+    Finalizers run in declaration order. If one raises, mutations made by
+    this action are rolled back and the exception propagates.
     """
     return lambda track: ParA(track, *args, dur=dur)
 
@@ -217,7 +229,8 @@ def Par(*args: Proxy, dur: Optional[float] = None) -> Proxy:
 def ParE(*args: Proxy, dur: Optional[float] = None) -> Proxy:
     """Run parallel child actions with a shared end time.
 
-    Failure behavior is the same as :func:`Par`.
+    Failure behavior is the same as :func:`Par`; all child mutations are
+    rolled back if a finalizer raises.
     """
     return lambda track: ParA(track, *args, dur=dur, end=True)
 
@@ -235,9 +248,8 @@ def To(
 ) -> Proxy:
     """Create a keyframe action for one or more targets.
 
-    Multiple targets are updated in order. If a later target raises, earlier
-    targets remain modified, later targets are skipped, and the exception
-    propagates. No rollback occurs.
+    Multiple targets are updated in order. If a target raises, mutations to
+    all targets in this action (including earlier targets) are rolled back.
     """
     _check_targets(prop)
     _check_to_kwargs(kwargs)
@@ -252,7 +264,8 @@ def Add(
 ) -> Proxy:
     """Create an additive keyframe action.
 
-    Failure behavior is the same as :func:`To`.
+    Failure behavior is the same as :func:`To`; target mutations are rolled
+    back if a target raises.
     """
     _check_targets(prop)
     _check_to_kwargs(kwargs, _RESERVED_TO_KWARGS + ("add",))

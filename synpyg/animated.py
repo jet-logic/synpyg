@@ -113,11 +113,6 @@ class Waypoint(WithFields, WithXML):
         return f"Waypoint({', '.join(parts)})"
 
 
-def _latest(waypoints: list[Waypoint]) -> Waypoint:
-    """The latest waypoint in time (the last one inserted, among equal times)."""
-    return max(reversed(waypoints), key=lambda wp: wp.time)
-
-
 def _clone_value_without_identity(value: Value) -> Value:
     """Clone a value tree for a synthetic waypoint without copying XML identity.
 
@@ -246,6 +241,28 @@ class Animated(WithFields):
             )
         # anything else is reported by Waypoint.to_xml_element
 
+    def _snapshot_action_state(self):
+        """Capture waypoint state for an atomic track action.
+
+        ``add_keyframe`` can append a waypoint or update an existing waypoint
+        when ``add=True`` targets the same time. Keep the original list and
+        waypoint objects, plus shallow copies of their attributes, so rollback
+        restores both list contents and object identity.
+        """
+        waypoints = self.waypoints
+        items = tuple(waypoints)
+        states = tuple((waypoint, waypoint.__dict__.copy()) for waypoint in items)
+        return waypoints, items, states
+
+    def _restore_action_state(self, snapshot) -> None:
+        """Restore a snapshot produced by ``_snapshot_action_state``."""
+        waypoints, items, states = snapshot
+        self.waypoints = waypoints
+        waypoints[:] = items
+        for waypoint, attributes in states:
+            waypoint.__dict__.clear()
+            waypoint.__dict__.update(attributes)
+
     def to_xml_element(self, et):
         # Validate before serialization: the waypoint list is public and can
         # contain hand-built or otherwise malformed entries.
@@ -267,16 +284,23 @@ class Animated(WithFields):
         start: float | str | None = None,
         **kwargs,
     ):
-        """Add a waypoint. ``time`` may be seconds or a time string such as
-        "1.5s", "500ms" or "1:30"; frames ("12f") are not accepted. Times are
-        always finite floats.
+        """Append a waypoint; insertion is strictly forward in time.
+
+        ``time`` may be seconds or a time string such as "1.5s", "500ms"
+        or "1:30"; frames ("12f") are not accepted. Times are always finite
+        floats. A waypoint at the current final time is merged; an earlier
+        time is rejected rather than inserted into the middle of the timeline.
 
         ``start`` is the time an interpolation towards this waypoint begins
         (supplied by the ``To`` action). If no waypoint sits at ``start``, a
-        hold waypoint is inserted there carrying the value of the latest
-        waypoint before it, so the move starts at ``start`` instead of at an
-        earlier keyframe. Note this is that waypoint's own value, not the
-        interpolated value, which differs when later waypoints exist."""
+        hold waypoint is appended there carrying the value of the latest
+        waypoint before it. A synthetic hold cannot be inserted before the
+        current final waypoint.
+        """
+        # Validate existing entries and their order before using the tail.
+        waypoints = self._ordered_waypoints()
+        last = waypoints[-1] if waypoints else None
+
         w = Waypoint()
         w.time = t = tosec(time)
         w.value = v = self.kind.coerce(value)
@@ -284,6 +308,7 @@ class Animated(WithFields):
         w._assign_given(**kwargs)  # None leaves a field unset, as in Animated(...)
 
         hold = None
+        start_exists = False
         if start is not None:
             start = tosec(start)
             if not _same_time(start, t):
@@ -291,23 +316,27 @@ class Animated(WithFields):
                     raise ValueError(
                         f"start time {start!r}s is after waypoint time {t!r}s"
                     )
-                if not any(_same_time(wp.time, start) for wp in self.waypoints):
-                    earlier = [wp for wp in self.waypoints if wp.time < start]
-                    if earlier:
-                        hold = Waypoint()
-                        hold.time = start
-                        previous_value = _latest(earlier).value
-                        hold.value = (
-                            _clone_value_without_identity(previous_value)
-                            if isinstance(previous_value, Value)
-                            else previous_value
-                        )
+                start_exists = any(_same_time(wp.time, start) for wp in waypoints)
+                if not start_exists and last is not None and start < last.time and not _same_time(start, last.time):
+                    raise ValueError(
+                        f"start time must not precede the previous waypoint at {last.time!r}s"
+                    )
+                if not start_exists and last is not None and start > last.time:
+                    hold = Waypoint()
+                    hold.time = start
+                    previous_value = last.value
+                    hold.value = (
+                        _clone_value_without_identity(previous_value)
+                        if isinstance(previous_value, Value)
+                        else previous_value
+                    )
+                elif not start_exists and last is None:
+                    # Preserve the established behavior: there is no prior
+                    # value to hold before the first keyframe.
+                    hold = None
 
-        merge = None  # an existing waypoint at the same time absorbs this one
-        if add:
-            if not self.waypoints:
-                raise ValueError("No previous waypoint")
-            last = _latest(self.waypoints)
+        merge = None
+        if last is not None:
             if _same_time(t, last.time):
                 merge = last
             elif t < last.time:
@@ -315,8 +344,13 @@ class Animated(WithFields):
                     f"time must be incremental: {t!r}s is before the "
                     f"previous waypoint at {last.time!r}s"
                 )
+
+        if add:
+            if last is None:
+                raise ValueError("No previous waypoint")
             w.value = self.kind.add(last.value, v)
 
+        # All validation and coercion is complete before mutating the list.
         if hold is not None:
             self.waypoints.append(hold)
         if merge is None:
@@ -327,11 +361,17 @@ class Animated(WithFields):
         return self
 
     def _ordered_waypoints(self) -> list[Waypoint]:
-        # Validate before sorting: a waypoint inserted through the public list
-        # may be missing its required time attribute.
+        """Validate and return waypoints in their stored (chronological) order."""
+        previous_time = None
         for waypoint in self.waypoints:
             self._check_waypoint(waypoint)
-        return sorted(self.waypoints, key=lambda w: w.time)  # stable
+            if previous_time is not None and waypoint.time < previous_time and not _same_time(waypoint.time, previous_time):
+                raise ValueError(
+                    "waypoints must be in nondecreasing time order; "
+                    f"{waypoint.time!r}s follows {previous_time!r}s"
+                )
+            previous_time = waypoint.time
+        return list(self.waypoints)
 
     def at(self, time: float) -> Value:
         """Evaluate the animation at ``time`` (seconds).
