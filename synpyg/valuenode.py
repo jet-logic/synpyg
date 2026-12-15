@@ -248,6 +248,58 @@ class Stripes(_FixedNode):
             self.links["width"] = _link(width, Real.tag, "width")
 
 
+class GradientColor(_MathNode):
+    """Sample a gradient at a real index to produce a color.
+
+    Synfig's ``loop`` link was added after the original Gradient Color node,
+    so it is optional when reading older documents. Keeping it absent when
+    omitted preserves those files on round-trip.
+    """
+
+    node_type = "gradientcolor"
+    allowed_types = ("color",)
+    main_links = ("gradient", "index")
+    link_names = ("gradient", "index", "loop")
+
+    def __init__(
+        self,
+        gradient: object,
+        index: object,
+        loop: object | None = None,
+        *,
+        type: str | None = "color",
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self._init_type(type or "color", ())
+        self.links["gradient"] = _link(gradient, Gradient.tag, "gradient")
+        self.links["index"] = _link(index, Real.tag, "index")
+        if loop is not None:
+            self.links["loop"] = _link(loop, Boolean.tag, "loop")
+
+
+class GradientRotate(_MathNode):
+    """Shift a gradient left or right by a real-valued offset."""
+
+    node_type = "gradient_rotate"
+    allowed_types = ("gradient",)
+    main_links = ("gradient",)
+    link_names = ("gradient", "offset")
+
+    def __init__(
+        self,
+        gradient: object,
+        offset: object,
+        *,
+        type: str | None = "gradient",
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self._init_type(type or "gradient", ())
+        self.links["gradient"] = _link(gradient, Gradient.tag, "gradient")
+        self.links["offset"] = _link(offset, Real.tag, "offset")
+
+
 class RadialComposite(_MathNode):
     """Represent a vector or color through radial/polar components.
 
