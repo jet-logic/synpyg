@@ -479,11 +479,18 @@ class Canvas(Value, Grouping):
         return root
 
     def save_xml(self, filename):
+        """Write a SIF document, using gzip when the filename ends in ``.sifz``."""
+        import gzip
+        import os
         from xml.etree import ElementTree as et
 
         root = self.to_xml_element(et)
-
         tree = et.ElementTree(root)
         et.indent(tree, space="    ")
 
-        tree.write(filename, encoding="UTF-8", xml_declaration=True)
+        path = os.fspath(filename)
+        if os.fsdecode(path).lower().endswith(".sifz"):
+            with gzip.open(path, "wb") as stream:
+                tree.write(stream, encoding="UTF-8", xml_declaration=True)
+        else:
+            tree.write(path, encoding="UTF-8", xml_declaration=True)

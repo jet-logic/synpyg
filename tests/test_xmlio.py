@@ -1,3 +1,5 @@
+import gzip
+import io
 import tempfile
 import unittest
 from pathlib import Path
@@ -146,6 +148,22 @@ class CanvasXMLParseTests(unittest.TestCase):
             canvas.save_xml(filename)
             parsed = Canvas.from_xml(filename)
         self.assertEqual(parsed.first_child().radius.value.data, 5.0)
+
+    def test_save_and_load_sifz_round_trip(self):
+        canvas = Canvas()
+        canvas.add_circle_layer().radius = 5
+        with tempfile.TemporaryDirectory() as tmp:
+            filename = Path(tmp) / "test.sifz"
+            canvas.save_xml(filename)
+            self.assertTrue(filename.read_bytes().startswith(b"\x1f\x8b"))
+            parsed = Canvas.from_xml(filename)
+        self.assertEqual(parsed.first_child().radius.value.data, 5.0)
+
+    def test_load_gzip_sif_from_bytes_and_stream(self):
+        xml = b'<canvas version="1.2"><layer type="circle" version="0.1" active="true" /></canvas>'
+        compressed = gzip.compress(xml)
+        self.assertEqual(parse_sif(compressed).version, "1.2")
+        self.assertEqual(parse_sif(io.BytesIO(compressed)).version, "1.2")
 
     def test_unknown_layer_type_is_a_clear_error(self):
         source = '''<canvas version="1.2" width="480" height="270" fps="24">

@@ -9,6 +9,7 @@ file does not silently discard fields the current model does not understand.
 from __future__ import annotations
 
 import copy
+import gzip
 import math
 import os
 from typing import Any
@@ -1048,13 +1049,27 @@ def parse_sif(source: Any) -> Canvas:
         elif isinstance(source, ET.ElementTree):
             root = source.getroot()
         elif isinstance(source, bytes):
-            root = ET.fromstring(source)
+            payload = gzip.decompress(source) if source.startswith(b"\x1f\x8b") else source
+            root = ET.fromstring(payload)
         elif isinstance(source, str) and source.lstrip().startswith("<"):
             root = ET.fromstring(source)
         elif hasattr(source, "read"):
-            root = ET.parse(source).getroot()
+            payload = source.read()
+            if isinstance(payload, bytes) and payload.startswith(b"\x1f\x8b"):
+                payload = gzip.decompress(payload)
+            if isinstance(payload, (bytes, str)):
+                root = ET.fromstring(payload)
+            else:
+                root = ET.parse(source).getroot()
         else:
-            root = ET.parse(os.fspath(source)).getroot()
+            path = os.fspath(source)
+            opener = gzip.open if os.fsdecode(path).lower().endswith(".sifz") else open
+            with opener(path, "rb") as stream:
+                payload = stream.read()
+            # Also accept gzip data with a non-.sifz filename.
+            if payload.startswith(b"\x1f\x8b"):
+                payload = gzip.decompress(payload)
+            root = ET.fromstring(payload)
     except (ET.ParseError, OSError, TypeError, ValueError) as exc:
         raise SIFParseError(f"could not read SIF XML: {exc}") from exc
     return _parse_canvas_root(root)
