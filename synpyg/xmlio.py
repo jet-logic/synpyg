@@ -103,14 +103,30 @@ from .value import (
 )
 from .valuenode import (
     Add,
+    And,
+    Atan2,
+    Compare,
+    Cos,
     Divide,
+    DotProduct,
     DuplicateIndex,
+    Exp,
+    Logarithm,
     Multiply,
+    Not,
+    Or,
+    Power,
+    Range,
     Reciprocal,
     Scale,
+    Sine,
     Step,
     Subtract,
     Switch,
+    VectorAngle,
+    VectorLength,
+    VectorX,
+    VectorY,
 )
 
 
@@ -223,6 +239,22 @@ _NODE_TYPES = {
         Switch,
         Step,
         DuplicateIndex,
+        Exp,
+        Sine,
+        Cos,
+        Atan2,
+        Logarithm,
+        Power,
+        Range,
+        DotProduct,
+        VectorLength,
+        VectorAngle,
+        VectorX,
+        VectorY,
+        And,
+        Or,
+        Not,
+        Compare,
     )
 }
 
@@ -688,11 +720,8 @@ def _parse_value_node(element: ET.Element, *, fps: float, where: str) -> Value:
     if node_type is None:
         raise UnsupportedValueError(f"{where}: unsupported value node <{element.tag}>")
     links: dict[str, Any] = {}
-    link_names = {
-        "add": ("lhs", "rhs", "scalar"),
-        "subtract": ("lhs", "rhs", "scalar"),
-        "scale": ("link", "scalar"),
-        "reciprocal": ("link", "epsilon", "infinite"),
+    # Typed math/logic nodes declare their own link names; the rest are listed.
+    link_names = getattr(node_type, "link_names", None) or {
         "multiply": ("lhs", "rhs"),
         "divide": ("lhs", "rhs"),
         "switch": ("condition", "if_true", "if_false"),
@@ -715,7 +744,7 @@ def _parse_value_node(element: ET.Element, *, fps: float, where: str) -> Value:
             links[child.tag] = _parse_any_value(child[0], fps=fps, where=f"{where}/{child.tag}")
         else:
             raise SIFParseError(f"{where}/{child.tag}: expected a use attribute or one nested value")
-    typed = node_type in (Add, Subtract, Scale, Reciprocal)
+    typed = getattr(node_type, "typed", False)
     options = {"type": element.get("type")} if typed else {}
     try:
         node = node_type(**links, **options, **_identity(element))

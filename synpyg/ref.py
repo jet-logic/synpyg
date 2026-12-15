@@ -11,9 +11,9 @@ if TYPE_CHECKING:
 
 
 def _value_type(tag: str) -> type[Value]:
-    from .value import Angle, Color, Gradient, Integer, Real, Time, Vector
+    from .value import Angle, Boolean, Color, Gradient, Integer, Real, Time, Vector
 
-    types = (Angle, Color, Gradient, Integer, Real, Time, Vector)
+    types = (Angle, Boolean, Color, Gradient, Integer, Real, Time, Vector)
     return next(cls for cls in types if cls.tag == tag)
 
 

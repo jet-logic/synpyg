@@ -1,7 +1,22 @@
-"""Basic Math & Logic ValueNodes for Synfig."""
+"""Math & Logic ValueNodes for Synfig.
+
+Link names, defaults and type rules follow Synfig's ``LinkableValueNode``
+classes (``synfig-core/src/synfig/valuenodes``).
+"""
 
 from .animated import Animated
-from .value import Angle, Color, Gradient, Integer, Real, Time, Value, ValueNode, Vector
+from .value import (
+    Angle,
+    Boolean,
+    Color,
+    Gradient,
+    Integer,
+    Real,
+    Time,
+    Value,
+    ValueNode,
+    Vector,
+)
 from .ref import Ref
 
 
@@ -29,6 +44,8 @@ class Divide(BinaryOp):
 _MATH_TYPES: dict[str, type[Value]] = {
     cls.tag: cls for cls in (Angle, Color, Gradient, Integer, Real, Time, Vector)
 }
+# Every type a math or logic node can carry on a link.
+_LINK_TYPES: dict[str, type[Value]] = {**_MATH_TYPES, Boolean.tag: Boolean}
 
 
 def _output_tag(value: object) -> str | None:
@@ -55,7 +72,7 @@ def _link(value: object, tag: str | None, name: str) -> "Value | Animated | Ref"
         if not isinstance(value, (int, float)) or isinstance(value, bool):
             raise TypeError(f"link {name!r}: pass type= or a Value for {value!r}")
         tag = Real.tag
-    return _MATH_TYPES[tag].coerce(value)
+    return _LINK_TYPES[tag].coerce(value)
 
 
 class _MathNode(ValueNode):
@@ -65,8 +82,10 @@ class _MathNode(ValueNode):
     unknown (and is not written) if those are all unresolved ``use`` strings.
     """
 
+    typed = True  # the XML element carries a ``type`` attribute
     allowed_types: tuple[str, ...] = ()
     main_links: tuple[str, ...] = ()
+    link_names: tuple[str, ...] = ()  # XML link names, in document order
 
     def _init_type(self, type: str | None, values: tuple[object, ...]) -> str | None:
         found = {tag for tag in map(_output_tag, values) if tag}
@@ -106,6 +125,7 @@ class _ScaledBinaryOp(BinaryOp, _MathNode):
 
     allowed_types = tuple(_MATH_TYPES)
     main_links = ("lhs", "rhs")
+    link_names = ("lhs", "rhs", "scalar")
 
     def __init__(self, lhs, rhs, scalar=1.0, *, type: str | None = None, **kwargs):
         ValueNode.__init__(self, **kwargs)
@@ -133,6 +153,7 @@ class Scale(_MathNode):
     node_type = "scale"
     allowed_types = ("angle", "color", "integer", "real", "time", "vector")
     main_links = ("link",)
+    link_names = ("link", "scalar")
 
     def __init__(self, link, scalar=1.0, *, type: str | None = None, **kwargs):
         super().__init__(**kwargs)
@@ -147,6 +168,7 @@ class Reciprocal(_MathNode):
     node_type = "reciprocal"
     allowed_types = ("real",)
     main_links = ("link",)
+    link_names = ("link", "epsilon", "infinite")
 
     def __init__(
         self,
@@ -162,6 +184,282 @@ class Reciprocal(_MathNode):
         self.links["link"] = _link(link, Real.tag, "link")
         self.links["epsilon"] = _link(epsilon, Real.tag, "epsilon")
         self.links["infinite"] = _link(infinite, Real.tag, "infinite")
+
+
+class _FixedNode(_MathNode):
+    """A node whose output type and link types are fixed by Synfig.
+
+    ``link_types`` maps each link name, in XML order, to the type it carries.
+    The first entry of ``allowed_types`` is the output type unless ``type=``
+    picks another allowed one. Constructor parameters are named after the XML
+    links so that the parser can pass them through as keyword arguments.
+    """
+
+    link_types: dict[str, str] = {}
+
+    def __init_subclass__(cls, **kwargs):
+        super().__init_subclass__(**kwargs)
+        cls.link_names = tuple(cls.link_types)
+
+    def _set_links(self, type: str | None, **links) -> None:
+        self._init_type(type or self.allowed_types[0], ())
+        for name, tag in self.link_types.items():
+            self.links[name] = _link(links[name], tag, name)
+
+
+# -- Math -----------------------------------------------------------------
+
+
+class Exp(_FixedNode):
+    """``scale * e ** exp`` (Synfig's Exponential)."""
+
+    node_type = "exp"
+    allowed_types = ("real",)
+    link_types = {"exp": "real", "scale": "real"}
+
+    def __init__(self, exp=0.0, scale=1.0, *, type: str | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self._set_links(type, exp=exp, scale=scale)
+
+
+class Sine(_FixedNode):
+    """``amp * sin(angle)``; ``angle`` is an Angle (raw numbers are degrees)."""
+
+    node_type = "sine"
+    allowed_types = ("real",)
+    link_types = {"angle": "angle", "amp": "real"}
+
+    def __init__(self, angle=90.0, amp=1.0, *, type: str | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self._set_links(type, angle=angle, amp=amp)
+
+
+class Cos(_FixedNode):
+    """``amp * cos(angle)``; ``angle`` is an Angle (raw numbers are degrees)."""
+
+    node_type = "cos"
+    allowed_types = ("real",)
+    link_types = {"angle": "angle", "amp": "real"}
+
+    def __init__(self, angle=0.0, amp=1.0, *, type: str | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self._set_links(type, angle=angle, amp=amp)
+
+
+class Atan2(_FixedNode):
+    """The angle ``atan2(y, x)``."""
+
+    node_type = "atan2"
+    allowed_types = ("angle",)
+    link_types = {"x": "real", "y": "real"}
+
+    def __init__(self, x=1.0, y=0.0, *, type: str | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self._set_links(type, x=x, y=y)
+
+
+class Logarithm(_FixedNode):
+    """``log(link)``; gives ``-infinite`` when ``link < epsilon``."""
+
+    node_type = "logarithm"
+    allowed_types = ("real",)
+    link_types = {"link": "real", "epsilon": "real", "infinite": "real"}
+
+    def __init__(
+        self,
+        link,
+        epsilon=0.000001,
+        infinite=999999.0,
+        *,
+        type: str | None = None,
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        self._set_links(type, link=link, epsilon=epsilon, infinite=infinite)
+
+
+class Power(_FixedNode):
+    """``base ** power``; ``epsilon`` and ``infinite`` guard the undefined cases."""
+
+    node_type = "power"
+    allowed_types = ("real",)
+    link_types = {
+        "base": "real",
+        "power": "real",
+        "epsilon": "real",
+        "infinite": "real",
+    }
+
+    def __init__(
+        self,
+        base,
+        power=1.0,
+        epsilon=0.000001,
+        infinite=999999.0,
+        *,
+        type: str | None = None,
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        self._set_links(
+            type, base=base, power=power, epsilon=epsilon, infinite=infinite
+        )
+
+
+class Range(_MathNode):
+    """Clamps ``link`` to ``[min, max]`` (angle, integer, real or time).
+
+    The XML lists the links as ``min``, ``max``, ``link``; the Python
+    signature puts the clamped value first.
+    """
+
+    node_type = "range"
+    allowed_types = ("angle", "integer", "real", "time")
+    main_links = ("min", "max", "link")
+    link_names = ("min", "max", "link")
+
+    def __init__(self, link, min, max, *, type: str | None = None, **kwargs):
+        super().__init__(**kwargs)
+        tag = self._init_type(type, (min, max, link))
+        self.links["min"] = _link(min, tag, "min")
+        self.links["max"] = _link(max, tag, "max")
+        self.links["link"] = _link(link, tag, "link")
+
+
+class DotProduct(_FixedNode):
+    """The dot product of two vectors (a real), or the angle between them.
+
+    ``type="angle"`` gives ``acos(lhs . rhs / (|lhs| |rhs|))``.
+    """
+
+    node_type = "dotproduct"
+    allowed_types = ("real", "angle")
+    link_types = {"lhs": "vector", "rhs": "vector"}
+
+    def __init__(self, lhs, rhs, *, type: str | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self._set_links(type, lhs=lhs, rhs=rhs)
+
+
+class VectorLength(_FixedNode):
+    """The length of ``vector``."""
+
+    node_type = "vectorlength"
+    allowed_types = ("real",)
+    link_types = {"vector": "vector"}
+
+    def __init__(self, vector, *, type: str | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self._set_links(type, vector=vector)
+
+
+class VectorAngle(_FixedNode):
+    """The angle between ``vector`` and the X axis."""
+
+    node_type = "vectorangle"
+    allowed_types = ("angle",)
+    link_types = {"vector": "vector"}
+
+    def __init__(self, vector, *, type: str | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self._set_links(type, vector=vector)
+
+
+class VectorX(_FixedNode):
+    """The X component of ``vector``."""
+
+    node_type = "vectorx"
+    allowed_types = ("real",)
+    link_types = {"vector": "vector"}
+
+    def __init__(self, vector, *, type: str | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self._set_links(type, vector=vector)
+
+
+class VectorY(_FixedNode):
+    """The Y component of ``vector``."""
+
+    node_type = "vectory"
+    allowed_types = ("real",)
+    link_types = {"vector": "vector"}
+
+    def __init__(self, vector, *, type: str | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self._set_links(type, vector=vector)
+
+
+# -- Logic ----------------------------------------------------------------
+
+
+class And(_FixedNode):
+    """True only if both ``link1`` and ``link2`` are true."""
+
+    node_type = "and"
+    allowed_types = ("bool",)
+    link_types = {"link1": "bool", "link2": "bool"}
+
+    def __init__(self, link1, link2, *, type: str | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self._set_links(type, link1=link1, link2=link2)
+
+
+class Or(_FixedNode):
+    """True if ``link1``, ``link2`` or both are true."""
+
+    node_type = "or"
+    allowed_types = ("bool",)
+    link_types = {"link1": "bool", "link2": "bool"}
+
+    def __init__(self, link1, link2, *, type: str | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self._set_links(type, link1=link1, link2=link2)
+
+
+class Not(_FixedNode):
+    """The opposite of ``link``."""
+
+    node_type = "not"
+    allowed_types = ("bool",)
+    link_types = {"link": "bool"}
+
+    def __init__(self, link, *, type: str | None = None, **kwargs):
+        super().__init__(**kwargs)
+        self._set_links(type, link=link)
+
+
+class Compare(_FixedNode):
+    """Compares two reals; each flag enables one outcome that counts as true.
+
+    The result is true if ``greater`` and ``lhs > rhs``, or ``equal`` and
+    ``lhs == rhs``, or ``less`` and ``lhs < rhs``.
+    """
+
+    node_type = "compare"
+    allowed_types = ("bool",)
+    link_types = {
+        "lhs": "real",
+        "rhs": "real",
+        "greater": "bool",
+        "equal": "bool",
+        "less": "bool",
+    }
+
+    def __init__(
+        self,
+        lhs,
+        rhs,
+        greater=False,
+        equal=False,
+        less=False,
+        *,
+        type: str | None = None,
+        **kwargs,
+    ):
+        super().__init__(**kwargs)
+        self._set_links(
+            type, lhs=lhs, rhs=rhs, greater=greater, equal=equal, less=less
+        )
 
 
 class Switch(ValueNode):
