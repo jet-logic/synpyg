@@ -149,6 +149,8 @@ class UnsupportedValueError(SIFParseError):
 
 _LAYER_TYPES: dict[str, type[Layer]] = {
     "solid_color": SolidColorLayer,
+    # Synfig-native SIF files use this plugin name; retain it on round-trip.
+    "SolidColor": SolidColorLayer,
     "import": ImportImageLayer,
     "text": TextLayer,
     "sound": SoundLayer,
@@ -203,6 +205,7 @@ _LAYER_TYPES: dict[str, type[Layer]] = {
     # Synfig has used this spelling in some files/builds. The XML spelling is
     # retained on the instance so saving does not rewrite it to "group".
     "paste_canvas": GroupLayer,
+    "PasteCanvas": GroupLayer,
 }
 
 _VALUE_TYPES: dict[str, type[Value]] = {
