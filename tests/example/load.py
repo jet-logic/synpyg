@@ -239,15 +239,14 @@ sifs = """/mnt/SHARE/dev/synfig-1.5.5/synfig-studio/images/resize_transparent_ic
 """.strip().split()
 
 ps = sorted([(Path(x).stat().st_size, x) for x in sifs])
+oks = err = 0
 for s, x in ps:
     try:
         load_sif(x)
     except Exception as e:
         print(f"ER: {x}", e)
+        err += 1
     else:
         print(f"OK: {x}")
-
-# canvas = load_sif(
-#     "/mnt/SHARE/dev/synfig-1.5.5/synfig-studio/plugins/add-skeleton-simple/stickman.sif"
-# )
-# # /mnt/SHARE/dev/synfig-1.5.5/synfig-studio/plugins/add-skeleton-simple/stickman.sif
+        oks += 1
+print(dict(OK=oks, ERR=err))

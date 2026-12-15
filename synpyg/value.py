@@ -584,8 +584,22 @@ class SplinePoint:
         element = et.Element("composite", {"type": "bline_point"})
         point = et.SubElement(element, "point")
         point.append(self.vertex.to_xml_element(et))
+        tangent_encodings = getattr(self, "_tangent_encodings", {})
+        tangent_nodes = getattr(self, "_tangent_nodes", {})
+        tangent_presence = getattr(self, "_tangent_presence", None)
         for name, tangent in (("t1", self.tangent1), ("t2", self.tangent2)):
-            if name == "t2" and not self.split_tangent.data:
+            if tangent_presence is not None:
+                if name not in tangent_presence:
+                    continue
+            elif name == "t2" and not self.split_tangent.data:
+                continue
+            if tangent_encodings.get(name) == "radial_composite":
+                child = et.SubElement(element, name)
+                child.append(tangent_nodes[name].to_xml_element(et))
+                continue
+            if tangent_encodings.get(name) == "vector":
+                child = et.SubElement(element, name)
+                child.append(tangent.to_xml_element(et))
                 continue
             radial = et.SubElement(element, name, {"type": "vector"})
             radius = et.SubElement(radial, "radius")

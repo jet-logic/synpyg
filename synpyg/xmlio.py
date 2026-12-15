@@ -107,6 +107,7 @@ from .valuenode import (
     And,
     Atan2,
     Compare,
+    Composite,
     Cos,
     Divide,
     DotProduct,
@@ -118,10 +119,12 @@ from .valuenode import (
     Or,
     Power,
     Range,
+    RadialComposite,
     Reciprocal,
     Scale,
     Sine,
     Step,
+    Stripes,
     Subtract,
     Switch,
     VectorAngle,
@@ -243,6 +246,9 @@ _NODE_TYPES = {
         Switch,
         Step,
         DuplicateIndex,
+        Stripes,
+        Composite,
+        RadialComposite,
         Exp,
         Sine,
         Cos,
@@ -377,6 +383,9 @@ def _parse_spline_point(element: ET.Element, *, where: str) -> SplinePoint:
         raise SIFParseError(f"{_path(where, 'point')}: expected vector")
 
     tangents: dict[str, tuple[float, float]] = {}
+    tangent_encodings: dict[str, str] = {}
+    tangent_nodes: dict[str, RadialComposite] = {}
+    tangent_presence: set[str] = set()
     for name in ("t1", "t2"):
         nodes = element.findall(name)
         if not nodes:
@@ -384,10 +393,65 @@ def _parse_spline_point(element: ET.Element, *, where: str) -> SplinePoint:
         if len(nodes) != 1:
             raise SIFParseError(f"{where}: duplicate <{name}> tangent")
         tangent = nodes[0]
-        radius = _wrapped_scalar(tangent, "radius", where=_path(where, name), fps=24.0)
-        theta = _wrapped_scalar(tangent, "theta", where=_path(where, name), fps=24.0)
-        radians = math.radians(theta)
-        tangents[name] = (radius * math.cos(radians), radius * math.sin(radians))
+        tangent_presence.add(name)
+        tangent_where = _path(where, name)
+        child_tags = [child.tag for child in tangent]
+
+        # Synfig files use direct vectors, older radius/theta wrappers, and
+        # radial_composite ValueNodes for BLine tangent handles.
+        if child_tags == ["vector"]:
+            tangent_value = _parse_any_value(
+                tangent[0], fps=24.0, where=_path(tangent_where, "vector")
+            )
+            if not isinstance(tangent_value, Vector):
+                raise SIFParseError(f"{tangent_where}: expected vector tangent")
+            tangents[name] = tangent_value.data
+            tangent_encodings[name] = "vector"
+        elif len(child_tags) == 2 and set(child_tags) == {"radius", "theta"}:
+            radius = _wrapped_scalar(
+                tangent, "radius", where=tangent_where, fps=24.0
+            )
+            theta = _wrapped_scalar(
+                tangent, "theta", where=tangent_where, fps=24.0
+            )
+            radians = math.radians(theta)
+            tangents[name] = (
+                radius * math.cos(radians),
+                radius * math.sin(radians),
+            )
+            tangent_encodings[name] = "polar"
+        elif child_tags == ["radial_composite"]:
+            radial = _parse_any_value(
+                tangent[0],
+                fps=24.0,
+                where=_path(tangent_where, "radial_composite"),
+            )
+            if (
+                not isinstance(radial, RadialComposite)
+                or radial.output_type != "vector"
+            ):
+                raise SIFParseError(
+                    f"{tangent_where}: expected a vector radial_composite"
+                )
+            radius = radial.links["radius"]
+            theta = radial.links["theta"]
+            if isinstance(radius, Real) and isinstance(theta, Angle):
+                radians = math.radians(theta.data)
+                tangents[name] = (
+                    radius.data * math.cos(radians),
+                    radius.data * math.sin(radians),
+                )
+            else:
+                # Animated or referenced components cannot be evaluated here,
+                # but the original ValueNode is retained for lossless writing.
+                tangents[name] = (0.0, 0.0)
+            tangent_encodings[name] = "radial_composite"
+            tangent_nodes[name] = radial
+        else:
+            raise SIFParseError(
+                f"{tangent_where}: expected a direct vector, radius/theta pair, "
+                "or vector radial_composite"
+            )
 
     tangent1 = tangents.get("t1", (0.0, 0.0))
     tangent2 = tangents.get("t2", tangent1)
@@ -403,7 +467,7 @@ def _parse_spline_point(element: ET.Element, *, where: str) -> SplinePoint:
             raise SIFParseError(f"{where}/split: expected bool")
         split = parsed_split.data
 
-    return SplinePoint(
+    point = SplinePoint(
         point_value.data,
         tangent1,
         tangent2,
@@ -411,6 +475,12 @@ def _parse_spline_point(element: ET.Element, *, where: str) -> SplinePoint:
         origin,
         split_tangent=split,
     )
+    # Retain the input encoding per handle so a load/save cycle does not
+    # rewrite direct vector tangents as polar composites (or vice versa).
+    point._tangent_encodings = tangent_encodings
+    point._tangent_nodes = tangent_nodes
+    point._tangent_presence = tangent_presence
+    return point
 
 
 def _parse_width_point(element: ET.Element, *, where: str) -> WidthPoint:
@@ -465,7 +535,10 @@ def _parse_value_inner(element: ET.Element, *, fps: float, where: str) -> Value 
     if tag == "animated":
         return _parse_animated(element, fps=fps, where=where)
     if tag in _NODE_TYPES:
-        return _parse_value_node(element, fps=fps, where=where)
+        # ``composite`` is also used for constant BonePair values. Only treat
+        # its other recognized type tags as linkable Composite ValueNodes.
+        if tag != "composite" or element.get("type") in Composite.component_types:
+            return _parse_value_node(element, fps=fps, where=where)
 
     if tag == "bone":
         if element.get("type") != "bone_object":
@@ -724,14 +797,22 @@ def _parse_value_node(element: ET.Element, *, fps: float, where: str) -> Value:
     if node_type is None:
         raise UnsupportedValueError(f"{where}: unsupported value node <{element.tag}>")
     links: dict[str, Any] = {}
-    # Typed math/logic nodes declare their own link names; the rest are listed.
-    link_names = getattr(node_type, "link_names", None) or {
-        "multiply": ("lhs", "rhs"),
-        "divide": ("lhs", "rhs"),
-        "switch": ("condition", "if_true", "if_false"),
-        "step": ("time", "before", "after"),
-        "duplicate": ("from", "to", "step"),
-    }[element.tag]
+    # Composite's component links depend on the output type declared in XML.
+    link_names_for = getattr(node_type, "link_names_for", None)
+    if link_names_for is not None:
+        try:
+            link_names = link_names_for(element.get("type"))
+        except (TypeError, ValueError) as exc:
+            raise SIFParseError(f"{where}: invalid {element.tag} node: {exc}") from exc
+    else:
+        # Typed math/logic nodes declare their own link names; the rest are listed.
+        link_names = getattr(node_type, "link_names", None) or {
+            "multiply": ("lhs", "rhs"),
+            "divide": ("lhs", "rhs"),
+            "switch": ("condition", "if_true", "if_false"),
+            "step": ("time", "before", "after"),
+            "duplicate": ("from", "to", "step"),
+        }[element.tag]
     for name in link_names:
         if name in element.attrib:
             if not element.attrib[name]:
@@ -1026,7 +1107,10 @@ def _parse_defs(canvas: Canvas, element: ET.Element, *, fps: float, where: str) 
         try:
             if child.tag == "animated":
                 node = _parse_animated(child, fps=fps, where=child_where)
-            elif child.tag in _NODE_TYPES:
+            elif child.tag in _NODE_TYPES and (
+                child.tag != "composite"
+                or child.get("type") in Composite.component_types
+            ):
                 node = _parse_value_node(child, fps=fps, where=child_where)
             else:
                 node = _parse_value(child, fps=fps, where=child_where)

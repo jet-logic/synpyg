@@ -4,6 +4,8 @@ Link names, defaults and type rules follow Synfig's ``LinkableValueNode``
 classes (``synfig-core/src/synfig/valuenodes``).
 """
 
+from typing import Any
+
 from .animated import Animated
 from .value import (
     Angle,
@@ -205,6 +207,209 @@ class _FixedNode(_MathNode):
         self._init_type(type or self.allowed_types[0], ())
         for name, tag in self.link_types.items():
             self.links[name] = _link(links[name], tag, name)
+
+
+class Stripes(_FixedNode):
+    """Build a gradient from two colors, a stripe count and stripe width.
+
+    ``width`` is the relative width of each stripe: Synfig treats values at
+    or below zero as invisible stripes, and values at or above one as a solid
+    second color.
+    """
+
+    node_type = "stripes"
+    allowed_types = ("gradient",)
+    link_types = {
+        "color1": "color",
+        "color2": "color",
+        "stripes": "integer",
+        "width": "real",
+    }
+
+    def __init__(
+        self,
+        color1: object,
+        color2: object,
+        stripes: object,
+        width: object | None = None,
+        *,
+        type: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self._init_type(type or "gradient", ())
+        self.links["color1"] = _link(color1, Color.tag, "color1")
+        self.links["color2"] = _link(color2, Color.tag, "color2")
+        self.links["stripes"] = _link(stripes, Integer.tag, "stripes")
+        # Older Synfig files omit the width link. Keep it absent rather than
+        # inventing a value, so parsing and re-serializing those files remains
+        # lossless. Newer files can still provide the fourth link explicitly.
+        if width is not None:
+            self.links["width"] = _link(width, Real.tag, "width")
+
+
+class RadialComposite(_MathNode):
+    """Represent a vector or color through radial/polar components.
+
+    For vectors the value is described by ``radius`` and ``theta``. For
+    colors Synfig uses ``luma``, ``saturation``, ``hue`` and ``alpha``.
+    """
+
+    node_type = "radial_composite"
+    component_types: dict[str, dict[str, str]] = {
+        "vector": {"radius": "real", "theta": "angle"},
+        "color": {
+            "luma": "real",
+            "saturation": "real",
+            "hue": "angle",
+            "alpha": "real",
+        },
+    }
+    allowed_types = tuple(component_types)
+
+    @classmethod
+    def link_names_for(cls, value_type: str | None) -> tuple[str, ...]:
+        """Return the native component link order for a radial composite."""
+        if not isinstance(value_type, str) or value_type not in cls.component_types:
+            supported = ", ".join(cls.component_types)
+            raise ValueError(
+                f"radial_composite does not support type {value_type!r}; "
+                f"supported types are: {supported}"
+            )
+        return tuple(cls.component_types[value_type])
+
+    def __init__(self, *, type: str, **kwargs: Any) -> None:
+        identity = {
+            name: kwargs.pop(name)
+            for name in ("id", "guid")
+            if name in kwargs
+        }
+        super().__init__(**identity)
+        link_types = self.component_types.get(type)
+        if link_types is None:
+            self.link_names_for(type)  # raise the descriptive type error
+            raise AssertionError("unreachable")
+
+        missing = [name for name in link_types if name not in kwargs]
+        extra = sorted(set(kwargs) - set(link_types))
+        if missing:
+            raise ValueError(
+                f"radial_composite type {type!r} is missing link(s): "
+                f"{', '.join(missing)}"
+            )
+        if extra:
+            raise TypeError(
+                f"radial_composite type {type!r} got unexpected link(s): "
+                f"{', '.join(extra)}"
+            )
+
+        self._type = type
+        for name, tag in link_types.items():
+            self.links[name] = _link(kwargs[name], tag, name)
+
+
+class Composite(_MathNode):
+    """Combine typed component links into one Synfig value.
+
+    The component names and link types mirror the native composite
+    ValueNode. ``type`` selects which component layout is used.
+    """
+
+    node_type = "composite"
+    component_types: dict[str, dict[str, str]] = {
+        "color": {
+            "r": "real",
+            "g": "real",
+            "b": "real",
+            "a": "real",
+        },
+        "vector": {"x": "real", "y": "real"},
+        "segment": {
+            "p1": "vector",
+            "t1": "vector",
+            "p2": "vector",
+            "t2": "vector",
+        },
+        "bline_point": {
+            "point": "vector",
+            "width": "real",
+            "origin": "real",
+            "split": "bool",
+            "t1": "vector",
+            "t2": "vector",
+            # Newer Synfig files can expose independent tangent radius/angle
+            # split flags. Older files omit both and remain valid.
+            "split_radius": "bool",
+            "split_angle": "bool",
+        },
+        "transformation": {
+            "offset": "vector",
+            "angle": "angle",
+            "skew_angle": "angle",
+            "scale": "vector",
+        },
+        "width_point": {
+            "position": "real",
+            "width": "real",
+            "side_before": "integer",
+            "side_after": "integer",
+            "lower_bound": "real",
+            "upper_bound": "real",
+        },
+        "dash_item": {
+            "offset": "real",
+            "length": "real",
+            "side_before": "integer",
+            "side_after": "integer",
+        },
+    }
+    allowed_types = tuple(component_types)
+    optional_links: dict[str, tuple[str, ...]] = {
+        "bline_point": ("split_radius", "split_angle"),
+    }
+
+    @classmethod
+    def link_names_for(cls, value_type: str | None) -> tuple[str, ...]:
+        """Return the native XML link order for a composite output type."""
+        if not isinstance(value_type, str) or value_type not in cls.component_types:
+            supported = ", ".join(cls.component_types)
+            raise ValueError(
+                f"composite does not support type {value_type!r}; "
+                f"supported types are: {supported}"
+            )
+        return tuple(cls.component_types[value_type])
+
+    def __init__(self, *, type: str, **kwargs: Any) -> None:
+        identity = {
+            name: kwargs.pop(name)
+            for name in ("id", "guid")
+            if name in kwargs
+        }
+        super().__init__(**identity)
+        link_types = self.component_types.get(type)
+        if link_types is None:
+            self.link_names_for(type)  # raise the descriptive type error
+            raise AssertionError("unreachable")
+
+        optional = set(self.optional_links.get(type, ()))
+        missing = [
+            name for name in link_types
+            if name not in kwargs and name not in optional
+        ]
+        extra = sorted(set(kwargs) - set(link_types))
+        if missing:
+            raise ValueError(
+                f"composite type {type!r} is missing link(s): {', '.join(missing)}"
+            )
+        if extra:
+            raise TypeError(
+                f"composite type {type!r} got unexpected link(s): {', '.join(extra)}"
+            )
+
+        self._type = type
+        for name, tag in link_types.items():
+            if name in kwargs:
+                self.links[name] = _link(kwargs[name], tag, name)
 
 
 # -- Math -----------------------------------------------------------------
