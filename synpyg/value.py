@@ -100,6 +100,11 @@ class ValueNode(Value):
 
     node_type = ""
 
+    @property
+    def output_type(self) -> str | None:
+        """Synfig type name of the produced value, if the node declares one."""
+        return None
+
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
         self.links = {}
@@ -478,6 +483,9 @@ class ValueKind(Kind[Value]):
             value.check_kind(self)
             return value
         if isinstance(value, ValueNode):
+            tag = value.output_type
+            if tag and self.tag and tag != self.tag:
+                raise ValueError(f"{value.node_type} node of type {tag} is not {self.name}")
             return value
         return self.value_type.coerce(value)
 

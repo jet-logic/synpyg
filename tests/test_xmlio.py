@@ -386,7 +386,7 @@ class ValueXMLParseTests(unittest.TestCase):
         from synpyg.xmlio import _parse_animated
         parsed = _parse_animated(ET.fromstring(source), fps=24, where="animated")
         self.assertIsInstance(parsed.waypoints[0].value, Add)
-        self.assertIn("<add>", ET.tostring(parsed.to_xml_element(ET), encoding="unicode"))
+        self.assertIn('<add type="vector">', ET.tostring(parsed.to_xml_element(ET), encoding="unicode"))
 
 
 if __name__ == "__main__":

@@ -101,7 +101,17 @@ from .value import (
     WidthPoint,
     WidthPointList,
 )
-from .valuenode import Add, Divide, DuplicateIndex, Multiply, Step, Subtract, Switch
+from .valuenode import (
+    Add,
+    Divide,
+    DuplicateIndex,
+    Multiply,
+    Reciprocal,
+    Scale,
+    Step,
+    Subtract,
+    Switch,
+)
 
 
 class SIFParseError(ValueError):
@@ -202,7 +212,18 @@ _VALUE_TYPES: dict[str, type[Value]] = {
     )
 }
 _NODE_TYPES = {
-    cls.node_type: cls for cls in (Add, Subtract, Multiply, Divide, Switch, Step, DuplicateIndex)
+    cls.node_type: cls
+    for cls in (
+        Add,
+        Subtract,
+        Scale,
+        Reciprocal,
+        Multiply,
+        Divide,
+        Switch,
+        Step,
+        DuplicateIndex,
+    )
 }
 
 
@@ -668,8 +689,10 @@ def _parse_value_node(element: ET.Element, *, fps: float, where: str) -> Value:
         raise UnsupportedValueError(f"{where}: unsupported value node <{element.tag}>")
     links: dict[str, Any] = {}
     link_names = {
-        "add": ("lhs", "rhs"),
-        "subtract": ("lhs", "rhs"),
+        "add": ("lhs", "rhs", "scalar"),
+        "subtract": ("lhs", "rhs", "scalar"),
+        "scale": ("link", "scalar"),
+        "reciprocal": ("link", "epsilon", "infinite"),
         "multiply": ("lhs", "rhs"),
         "divide": ("lhs", "rhs"),
         "switch": ("condition", "if_true", "if_false"),
@@ -692,11 +715,13 @@ def _parse_value_node(element: ET.Element, *, fps: float, where: str) -> Value:
             links[child.tag] = _parse_any_value(child[0], fps=fps, where=f"{where}/{child.tag}")
         else:
             raise SIFParseError(f"{where}/{child.tag}: expected a use attribute or one nested value")
+    typed = node_type in (Add, Subtract, Scale, Reciprocal)
+    options = {"type": element.get("type")} if typed else {}
     try:
-        node = node_type(**links, **_identity(element))
+        node = node_type(**links, **options, **_identity(element))
     except (TypeError, ValueError) as exc:
         raise SIFParseError(f"{where}: invalid {element.tag} node: {exc}") from exc
-    known = {"id", "guid", *link_names}
+    known = {"id", "guid", *link_names, *options}
     extra = {key: value for key, value in element.attrib.items() if key not in known}
     if extra:
         node._extra_xml_attrs = extra

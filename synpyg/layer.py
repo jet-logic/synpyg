@@ -369,11 +369,28 @@ class GroupLayer(Layer, Grouping):
     def last_child(self):
         return self._canvas_value().last_child()
 
+    def prepend_child(self, *nodes):
+        return self._canvas_value().prepend_child(*nodes)
+
+    def insert_after(self, reference, *nodes):
+        return self._canvas_value().insert_after(reference, *nodes)
+
+    def remove_child(self, child):
+        return self._canvas_value().remove_child(child)
+
+    def replace_child(self, new, old):
+        return self._canvas_value().replace_child(new, old)
+
     def remove_children(self):
         return self._canvas_value().remove_children()
 
     def children(self):
         return iter(self)
+
+    def _iter_children(self):
+        # The child layers belong to the Canvas value, which copies and
+        # pickles them itself; this node's own sibling chain stays empty.
+        return iter(())
 
 
 # Synfig registers the PasteCanvas name as an alias for its group layer.

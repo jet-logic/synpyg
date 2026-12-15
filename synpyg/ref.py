@@ -4,10 +4,17 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from .value import Value, ValueKind
+from .value import Value, ValueKind, ValueNode
 
 if TYPE_CHECKING:
     from .animated import Animated
+
+
+def _value_type(tag: str) -> type[Value]:
+    from .value import Angle, Color, Gradient, Integer, Real, Time, Vector
+
+    types = (Angle, Color, Gradient, Integer, Real, Time, Vector)
+    return next(cls for cls in types if cls.tag == tag)
 
 
 class Ref:
@@ -46,6 +53,9 @@ class Ref:
         t = self.target
         if isinstance(t, str):
             return None
+        if isinstance(t, ValueNode) and (tag := t.output_type):
+            # a value node stands for the type it produces, not for its class
+            return ValueKind.of(_value_type(tag))
         if isinstance(t, Value):
             return t.as_kind()
         return t.kind
