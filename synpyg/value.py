@@ -203,12 +203,12 @@ class Angle(_Summable):
 
 
 class Time(_Summable):
-    data: float  # seconds
+    data: float | kinds.TimeBoundary  # seconds or an unresolved SIF boundary
     tag = "time"
     data_kind = kinds.TimeKind("fps")  # frames ("12f") are resolved with self.fps
 
     def __init__(self, data, fps: float | None = None, **kwargs):
-        """``data`` may be seconds or a time string; frames ("12f") need ``fps``."""
+        """``data`` may be seconds, a time string, or symbolic SOT/EOT."""
         self.fps = fps  # read by the kind during coercion
         super().__init__(data, **kwargs)
 

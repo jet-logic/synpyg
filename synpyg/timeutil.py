@@ -1,7 +1,62 @@
 import math
 import re
-from typing import Any
+from enum import Enum
+from typing import Any, TypeAlias
+
 from .numfmt import fmt_num
+
+
+class TimeBoundary(str, Enum):
+    """A symbolic SIF timeline boundary that cannot be reduced to seconds yet."""
+
+    SOT = "SOT"
+    EOT = "EOT"
+
+
+TimeValue: TypeAlias = float | TimeBoundary
+
+
+def parse_time(value: Any, fps: float | None = None) -> TimeValue:
+    """Parse a SIF time while preserving symbolic timeline boundaries.
+
+    ``tosec`` deliberately remains numeric-only. Code that needs a concrete
+    duration or timestamp should continue to call ``tosec``; XML parsing uses
+    this function so SOT/EOT can be round-tripped without guessing a canvas
+    range.
+    """
+    if isinstance(value, TimeBoundary):
+        return value
+    if isinstance(value, str):
+        token = value.strip().upper()
+        if token in TimeBoundary.__members__:
+            return TimeBoundary[token]
+    return tosec(value, fps)
+
+
+def format_time_value(value: TimeValue, fps: float | None = None) -> str:
+    """Format numeric or symbolic time in Synfig's XML spelling."""
+    if isinstance(value, TimeBoundary):
+        return value.value
+    return fmt_time(value, fps)
+
+
+def time_order_key(value: TimeValue) -> float:
+    """Return an ordering key with SOT < finite times < EOT.
+
+    This ordering is useful for validating serialized waypoint order only; it
+    is not a replacement for resolving a boundary against a canvas range.
+    """
+    if value is TimeBoundary.SOT:
+        return -math.inf
+    if value is TimeBoundary.EOT:
+        return math.inf
+    return float(value)
+
+
+def same_time_value(left: TimeValue, right: TimeValue) -> bool:
+    if isinstance(left, TimeBoundary) or isinstance(right, TimeBoundary):
+        return left is right
+    return math.isclose(float(left), float(right), rel_tol=0.0, abs_tol=1e-9)
 
 
 def tosec(value: Any, fps: float | None = None) -> float:

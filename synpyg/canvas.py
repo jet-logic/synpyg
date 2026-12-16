@@ -4,7 +4,7 @@ from .animated import Animated
 from .base import WithFields
 from .attrs import PositiveFloatAttr, PositiveIntAttr, QuadFloatAttr, StringAttr, TimeAttr
 from .kinds import Boolean
-from .timeutil import fmt_time, tosec
+from .timeutil import TimeValue, format_time_value, parse_time, tosec
 from .grouping import Grouping
 from .ref import Ref
 from .value import Value, ValueNode
@@ -127,7 +127,7 @@ class CanvasKeyframe:
     """
 
     def __init__(self, time, description: str = "", *, active: bool = True, fps: float = 24.0):
-        self.time = tosec(time, fps)
+        self.time: TimeValue = parse_time(time, fps)
         self.fps = fps
         if not isinstance(description, str):
             raise TypeError("keyframe description must be a string")
@@ -136,7 +136,7 @@ class CanvasKeyframe:
 
     def to_xml_element(self, et, *, fps: float | None = None):
         element = et.Element("keyframe", {
-            "time": fmt_time(self.time, self.fps if fps is None else fps),
+            "time": format_time_value(self.time, self.fps if fps is None else fps),
             "active": Boolean.dump(self.active),
         })
         if self.description:

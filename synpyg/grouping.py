@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from .base import Base
+from .timeutil import TimeValue, time_order_key
 
 if TYPE_CHECKING:
     from .layer import Layer
@@ -104,10 +105,19 @@ class Grouping(Base):
             return default
         raise IndexError(f"no descendant <{kind.__name__}> at index {index}")
 
-    def time_range(self) -> tuple[float, float] | None:
-        """Return the earliest/latest waypoint time below this container."""
+    def time_range(self) -> tuple[TimeValue, TimeValue] | None:
+        """Return the earliest/latest waypoint time below this container.
+
+        Symbolic SOT/EOT markers sort as the first/last timeline positions and
+        remain symbolic in the returned range until a caller resolves them.
+        """
         times = list(_times_under(self))
-        return (min(times), max(times)) if times else None
+        if not times:
+            return None
+        return (
+            min(times, key=time_order_key),
+            max(times, key=time_order_key),
+        )
 
     def add_import_image_layer(
         self,

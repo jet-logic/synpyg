@@ -10,7 +10,7 @@ from typing import Any
 from .fields import Kind, unwrap
 from .numeric import to_float, to_float_tuple, to_int
 from .numfmt import fmt_num
-from .timeutil import fmt_time, tosec
+from .timeutil import TimeBoundary, TimeValue, format_time_value, parse_time
 
 
 class StringKind(Kind[str]):
@@ -112,8 +112,8 @@ class BoolKind(Kind[bool]):
         return end if amount >= 1.0 else start
 
 
-class TimeKind(Kind[float]):
-    """Seconds, parsed from "1s", "500ms", "1:30", "12f", ...
+class TimeKind(Kind[TimeValue]):
+    """SIF time values: seconds, frame strings, or symbolic SOT/EOT markers.
 
     ``fps_attr`` names a sibling attribute holding the frame rate, so that
     frame values such as "12f" can be resolved. It is read from ``owner`` at
@@ -127,16 +127,20 @@ class TimeKind(Kind[float]):
 
     def coerce(
         self, value: Any, *, name: str = "value", owner: object | None = None
-    ) -> float:
+    ) -> TimeValue:
         fps = None
         if self.fps_attr and owner is not None:
             fps = unwrap(getattr(owner, self.fps_attr, None))
-        return tosec(value, fps)
+        return parse_time(value, fps)
 
-    def dump(self, value: float) -> str:
-        return fmt_time(value)
+    def dump(self, value: TimeValue) -> str:
+        return format_time_value(value)
 
-    def interpolate(self, start: float, end: float, amount: float) -> float:
+    def interpolate(self, start: TimeValue, end: TimeValue, amount: float) -> TimeValue:
+        if isinstance(start, TimeBoundary) or isinstance(end, TimeBoundary):
+            raise ValueError(
+                "symbolic SOT/EOT values must be resolved before time interpolation"
+            )
         return start + (end - start) * amount
 
 

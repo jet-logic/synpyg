@@ -1,6 +1,7 @@
 """Synpyg: Python tools for creating and reading Synfig animation files."""
 
 from .canvas import Canvas, CanvasKeyframe
+from .timeutil import TimeBoundary
 from .xmlio import (
     MissingLayerTypeError,
     SIFParseError,
@@ -16,6 +17,7 @@ from .svg import SVGParseError, UnsupportedSVGElementError, load_svg, parse_svg
 __all__ = [
     "Canvas",
     "CanvasKeyframe",
+    "TimeBoundary",
     "MissingLayerTypeError",
     "SIFParseError",
     "UnsupportedLayerError",

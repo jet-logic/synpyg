@@ -3,7 +3,7 @@ from copy import deepcopy
 
 from .attrs import FloatAttr, InterpolationAttr, StringAttr, StringEnumAttr, TimeAttr
 from .ref import Ref
-from .timeutil import tosec
+from .timeutil import TimeBoundary, same_time_value, time_order_key, tosec
 from .value import Value, ValueKind, ValueNode
 from .base import WithFields, WithXML
 from .track.timecmp import same_time as _same_time
@@ -204,8 +204,8 @@ class _WaypointChain:
             last is not None
             and "time" in last.__dict__
             and "time" in waypoint.__dict__
-            and waypoint.time < last.time
-            and not _same_time(waypoint.time, last.time)
+            and time_order_key(waypoint.time) < time_order_key(last.time)
+            and not same_time_value(waypoint.time, last.time)
         ):
             raise ValueError(
                 f"time must be incremental: {waypoint.time!r}s is before the "
@@ -246,8 +246,8 @@ class _WaypointChain:
             if (
                 last_time is not None
                 and "time" in waypoint.__dict__
-                and waypoint.time < last_time
-                and not _same_time(waypoint.time, last_time)
+                and time_order_key(waypoint.time) < time_order_key(last_time)
+                and not same_time_value(waypoint.time, last_time)
             ):
                 raise ValueError(
                     f"time must be incremental: {waypoint.time!r}s is before the "
@@ -290,8 +290,8 @@ class _WaypointChain:
             if (
                 previous_time is not None
                 and "time" in waypoint.__dict__
-                and waypoint.time < previous_time
-                and not _same_time(waypoint.time, previous_time)
+                and time_order_key(waypoint.time) < time_order_key(previous_time)
+                and not same_time_value(waypoint.time, previous_time)
             ):
                 raise ValueError(
                     "waypoints must be in nondecreasing time order; "
@@ -588,8 +588,8 @@ class Animated(WithFields):
             self._check_waypoint(waypoint)
             if (
                 previous_time is not None
-                and waypoint.time < previous_time
-                and not _same_time(waypoint.time, previous_time)
+                and time_order_key(waypoint.time) < time_order_key(previous_time)
+                and not same_time_value(waypoint.time, previous_time)
             ):
                 raise ValueError(
                     "waypoints must be in nondecreasing time order; "
@@ -602,12 +602,41 @@ class Animated(WithFields):
         self._validate_waypoints()
         return list(self.waypoints)
 
+    def resolve_time_boundaries(
+        self, *, start_time: float | str, end_time: float | str
+    ) -> "Animated":
+        """Replace SOT/EOT waypoint markers with a caller-supplied canvas range.
+
+        Parsing keeps the tokens symbolic because the containing timeline is
+        not always known at the point an animation is read. Resolve them only
+        once the relevant canvas range is available.
+        """
+        start = tosec(start_time)
+        end = tosec(end_time)
+        if start > end:
+            raise ValueError("start_time must not be after end_time")
+
+        original = [(waypoint, waypoint.time) for waypoint in self.waypoints]
+        for waypoint, at in original:
+            if at is TimeBoundary.SOT:
+                waypoint.time = start
+            elif at is TimeBoundary.EOT:
+                waypoint.time = end
+        try:
+            self._validate_waypoints()
+        except (TypeError, ValueError):
+            for waypoint, at in original:
+                waypoint.time = at
+            raise
+        return self
+
     def at(self, time: float) -> Value:
         """Evaluate the animation at ``time`` (seconds).
 
         Values outside the waypoint range are held at the nearest endpoint.
         Between waypoints, the left waypoint's ``after`` and the right
-        waypoint's ``before`` settings control the segment.
+        waypoint's ``before`` settings control the segment. SOT/EOT markers
+        must first be resolved with :meth:`resolve_time_boundaries`.
         """
         return self._at(tosec(time), set())
 
@@ -617,6 +646,14 @@ class Animated(WithFields):
         seen.add(id(self))
         try:
             self._validate_waypoints()  # validate before traversing the links
+            if any(
+                isinstance(waypoint.time, TimeBoundary)
+                for waypoint in self.waypoints
+            ):
+                raise ValueError(
+                    "cannot evaluate animation with unresolved SOT/EOT waypoints; "
+                    "call resolve_time_boundaries() with the canvas range first"
+                )
             if not self.waypoints:
                 raise ValueError("cannot evaluate an animation with no waypoints")
 

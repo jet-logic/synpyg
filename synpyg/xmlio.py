@@ -15,7 +15,7 @@ import os
 from typing import Any
 from xml.etree import ElementTree as ET
 
-from .animated import Animated
+from .animated import Animated, Waypoint
 from .base import Param, Property
 from .canvas import Canvas, CanvasKeyframe
 from .fields import Attr
@@ -74,7 +74,7 @@ from .stylize import BevelLayer, ShadeLayer
 from .times import FreeTimeLayer, StroboscopeLayer, TimeLoopLayer
 
 from .ref import Ref
-from .timeutil import tosec
+from .timeutil import TimeBoundary, parse_time, tosec
 from .kinds import Boolean as BooleanKind
 from .value import (
     Angle,
@@ -771,7 +771,7 @@ def _parse_animated(element: ET.Element, *, fps: float, where: str) -> Animated:
         if raw_time is None:
             raise SIFParseError(f"{waypoint_where}: missing time attribute")
         try:
-            at = tosec(raw_time, fps)
+            at = parse_time(raw_time, fps)
         except (TypeError, ValueError) as exc:
             raise SIFParseError(f"{waypoint_where}: invalid time {raw_time!r}: {exc}") from exc
 
@@ -799,10 +799,26 @@ def _parse_animated(element: ET.Element, *, fps: float, where: str) -> Animated:
             if xml_name in waypoint_element.attrib:
                 waypoint_kwargs[py_name] = waypoint_element.attrib[xml_name]
         try:
-            animation.add_keyframe(at, value, **waypoint_kwargs)
+            last = animation.waypoints.last
+            if not isinstance(at, TimeBoundary) and (
+                last is None or not isinstance(last.time, TimeBoundary)
+            ):
+                # Keep the established numeric path, including same-time
+                # waypoint merging, whenever the tail is fully numeric.
+                animation.add_keyframe(at, value, **waypoint_kwargs)
+                waypoint = animation.waypoints[-1]
+            else:
+                # The public add_keyframe API requires concrete seconds.
+                # For symbolic/mixed timelines append a parsed waypoint
+                # directly, without inventing a numeric placeholder.
+                waypoint = Waypoint()
+                waypoint.time = at
+                waypoint.value = animation.kind.coerce(value)
+                waypoint._assign_given(**waypoint_kwargs)
+                animation._check_waypoint(waypoint)
+                animation.waypoints.append(waypoint)
         except (TypeError, ValueError) as exc:
             raise SIFParseError(f"{waypoint_where}: {exc}") from exc
-        waypoint = animation.waypoints[-1]
         waypoint._extra_xml_attrs = {
             key: val for key, val in waypoint_element.attrib.items()
             if key not in ("time", "use", "before", "after", "tension", "temporal-tension", "continuity", "bias")
@@ -1067,7 +1083,7 @@ def _parse_canvas_keyframe(
     if raw_time is None:
         raise SIFParseError(f"{where}: missing required time attribute")
     try:
-        time = tosec(raw_time, fps)
+        time = parse_time(raw_time, fps)
         active = BooleanKind.coerce(element.get("active", "true"), name=f"{where}@active")
     except (TypeError, ValueError) as exc:
         raise SIFParseError(f"{where}: {exc}") from exc
