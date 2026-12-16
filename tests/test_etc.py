@@ -76,8 +76,8 @@ class Test(unittest.TestCase):
     #     cur = root @ 0
 
     def test_write(self):
-        root = Root()
-        canvas = root.canvas(begin_time="0f", end_time="5s")
+        root = Root(begin_time="0f", end_time="5s")
+        canvas = root.canvas
 
         if 1:
             out = Path(tempfile.gettempdir()) / "test.sif"

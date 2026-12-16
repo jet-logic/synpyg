@@ -382,23 +382,37 @@ def _parse_color(element: ET.Element, *, where: str, **identity) -> Color:
 def _parse_spline_point(element: ET.Element, *, where: str) -> SplinePoint:
     if element.tag != "composite" or element.get("type") != "bline_point":
         raise SIFParseError(f"{where}: expected <composite type='bline_point'>")
-    point_value = _wrapped_value(element, "point", where=where, fps=24.0)
+
+    # Synfig has two serialized layouts for a BLinePoint. Newer files use
+    # descriptive component names; older files store the same six components
+    # positionally as c1..c6 (point, width, origin, split, t1, t2).
+    legacy_fields = ["c1", "c2", "c3", "c4", "c5", "c6"]
+    is_legacy = [child.tag for child in element] == legacy_fields
+    fields = (
+        dict(zip(("point", "width", "origin", "split", "t1", "t2"), legacy_fields))
+        if is_legacy
+        else {name: name for name in ("point", "width", "origin", "split", "t1", "t2")}
+    )
+
+    point_name = fields["point"]
+    point_value = _wrapped_value(element, point_name, where=where, fps=24.0)
     if not isinstance(point_value, Vector):
-        raise SIFParseError(f"{_path(where, 'point')}: expected vector")
+        raise SIFParseError(f"{_path(where, point_name)}: expected vector")
 
     tangents: dict[str, tuple[float, float]] = {}
     tangent_encodings: dict[str, str] = {}
     tangent_nodes: dict[str, RadialComposite] = {}
     tangent_presence: set[str] = set()
     for name in ("t1", "t2"):
-        nodes = element.findall(name)
+        field_name = fields[name]
+        nodes = element.findall(field_name)
         if not nodes:
             continue
         if len(nodes) != 1:
-            raise SIFParseError(f"{where}: duplicate <{name}> tangent")
+            raise SIFParseError(f"{where}: duplicate <{field_name}> tangent")
         tangent = nodes[0]
         tangent_presence.add(name)
-        tangent_where = _path(where, name)
+        tangent_where = _path(where, field_name)
         child_tags = [child.tag for child in tangent]
 
         # Synfig files use direct vectors, older radius/theta wrappers, and
@@ -459,16 +473,20 @@ def _parse_spline_point(element: ET.Element, *, where: str) -> SplinePoint:
 
     tangent1 = tangents.get("t1", (0.0, 0.0))
     tangent2 = tangents.get("t2", tangent1)
-    width = _wrapped_scalar(element, "width", where=where, fps=24.0)
-    origin = _wrapped_scalar(element, "origin", where=where, fps=24.0)
-    split_nodes = element.findall("split")
+    width_name = fields["width"]
+    origin_name = fields["origin"]
+    split_name = fields["split"]
+    width = _wrapped_scalar(element, width_name, where=where, fps=24.0)
+    origin = _wrapped_scalar(element, origin_name, where=where, fps=24.0)
+    split_nodes = element.findall(split_name)
     split = None
     if split_nodes:
         if len(split_nodes) != 1 or len(split_nodes[0]) != 1:
-            raise SIFParseError(f"{where}: malformed <split> value")
-        parsed_split = _parse_any_value(split_nodes[0][0], fps=24.0, where=_path(where, "split"))
+            raise SIFParseError(f"{where}: malformed <{split_name}> value")
+        split_where = _path(where, split_name)
+        parsed_split = _parse_any_value(split_nodes[0][0], fps=24.0, where=split_where)
         if not isinstance(parsed_split, Boolean):
-            raise SIFParseError(f"{where}/split: expected bool")
+            raise SIFParseError(f"{split_where}: expected bool")
         split = parsed_split.data
 
     point = SplinePoint(
@@ -817,20 +835,32 @@ def _parse_value_node(element: ET.Element, *, fps: float, where: str) -> Value:
             "step": ("time", "before", "after"),
             "duplicate": ("from", "to", "step"),
         }[element.tag]
-    for name in link_names:
-        if name in element.attrib:
-            if not element.attrib[name]:
+    # Legacy Synfig composite nodes used positional cN component names:
+    # radial_composite is zero-based (c0, c1, ...), while bline_point
+    # composites are one-based (c1, c2, ...).
+    if node_type is RadialComposite:
+        component_aliases = {f"c{index}": name for index, name in enumerate(link_names)}
+    elif node_type is Composite and element.get("type") == "bline_point":
+        component_aliases = {f"c{index + 1}": name for index, name in enumerate(link_names)}
+    else:
+        component_aliases = {}
+
+    for xml_name, raw in element.attrib.items():
+        name = component_aliases.get(xml_name, xml_name)
+        if name in link_names:
+            if not raw:
                 raise SIFParseError(f"{where}: empty reference for link {name!r}")
-            links[name] = Ref(element.attrib[name])
+            links[name] = Ref(raw)
     for child in element:
-        if child.tag in links:
+        name = component_aliases.get(child.tag, child.tag)
+        if name in links:
             raise SIFParseError(f"{where}: duplicate value-node link {child.tag!r}")
         if "use" in child.attrib:
             if len(child):
                 raise SIFParseError(f"{where}/{child.tag}: use and child value are mutually exclusive")
-            links[child.tag] = Ref(child.attrib["use"])
+            links[name] = Ref(child.attrib["use"])
         elif len(child) == 1:
-            links[child.tag] = _parse_any_value(child[0], fps=fps, where=f"{where}/{child.tag}")
+            links[name] = _parse_any_value(child[0], fps=fps, where=f"{where}/{child.tag}")
         else:
             raise SIFParseError(f"{where}/{child.tag}: expected a use attribute or one nested value")
     typed = getattr(node_type, "typed", False)

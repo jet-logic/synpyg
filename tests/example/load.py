@@ -1,11 +1,6 @@
 # pyright: reportUnusedExpression=false
 from pathlib import Path
-
-from synpyg.canvas import Canvas
-from synpyg.layer import CircleLayer
-from synpyg.track.track import Track
-from synpyg.track.action import Add, Par, ParE, Seq, To
-from synpyg.xmlio import load_sif
+from synpyg.root import Root
 
 sifs = """/mnt/SHARE/dev/synfig-1.5.5/synfig-studio/images/resize_transparent_icon.sif
 /mnt/SHARE/dev/synfig-1.5.5/synfig-studio/images/utils_timetrack_align_icon.sif
@@ -237,12 +232,12 @@ sifs = """/mnt/SHARE/dev/synfig-1.5.5/synfig-studio/images/resize_transparent_ic
 /mnt/SHARE/dev/synfig-1.5.5/synfig-studio/images/splash_screen-0.64.sif
 /mnt/SHARE/dev/synfig-1.5.5/synfig-core/examples/pirates.sif
 """.strip().split()
-
+root = Root()
 ps = sorted([(Path(x).stat().st_size, x) for x in sifs])
 oks = err = 0
 for s, x in ps:
     try:
-        load_sif(x)
+        root.load_sif(x)
     except Exception as e:
         print(f"ER: {x}", e)
         err += 1

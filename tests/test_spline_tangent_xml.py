@@ -66,6 +66,54 @@ class SplineTangentXMLTests(unittest.TestCase):
             [point.tangent2.data for point in bline.points],
         )
 
+    def test_legacy_positional_bline_point_loads_and_round_trips(self):
+        source = """<canvas version="0.7" width="128" height="128" fps="24">
+          <layer type="outline" version="0.2">
+            <param name="bline">
+              <bline type="bline_point" loop="true">
+                <entry><composite type="bline_point">
+                  <c1><vector><x>1</x><y>2</y></vector></c1>
+                  <c2><real value="1.25"/></c2>
+                  <c3><real value="0.375"/></c3>
+                  <c4><bool value="false"/></c4>
+                  <c5><radial_composite type="vector">
+                    <c0><real value="2"/></c0>
+                    <c1><angle value="90"/></c1>
+                  </radial_composite></c5>
+                  <c6><radial_composite type="vector">
+                    <c0><real value="3"/></c0>
+                    <c1><angle value="-90"/></c1>
+                  </radial_composite></c6>
+                </composite></entry>
+              </bline>
+            </param>
+          </layer>
+        </canvas>"""
+
+        parsed = parse_sif(source)
+        bline = parsed.first_child().bline.value
+        self.assertTrue(bline.loop)
+        self.assertEqual(len(bline.points), 1)
+        point = bline.points[0]
+        self.assertEqual(point.vertex.data, (1.0, 2.0))
+        self.assertEqual(point.width.data, 1.25)
+        self.assertEqual(point.origin.data, 0.375)
+        self.assertFalse(point.split_tangent.data)
+        self.assertAlmostEqual(point.tangent1.data[0], 0.0, places=7)
+        self.assertAlmostEqual(point.tangent1.data[1], 2.0)
+        self.assertAlmostEqual(point.tangent2.data[0], 0.0, places=7)
+        self.assertAlmostEqual(point.tangent2.data[1], -3.0)
+
+        saved = ET.tostring(parsed.to_xml_element(ET), encoding="unicode")
+        self.assertIn("<point><vector>", saved)
+        self.assertIn("<t1><radial_composite", saved)
+        self.assertIn("<radius><real", saved)
+        reparsed = parse_sif(saved)
+        loaded = reparsed.first_child().bline.value.points[0]
+        self.assertEqual(loaded.vertex.data, point.vertex.data)
+        self.assertEqual(loaded.tangent1.data, point.tangent1.data)
+        self.assertEqual(loaded.tangent2.data, point.tangent2.data)
+
     def test_radial_composite_tangents_load_and_round_trip(self):
         source = """<canvas version="0.7" width="128" height="128" fps="24">
           <layer type="outline" version="0.2">
