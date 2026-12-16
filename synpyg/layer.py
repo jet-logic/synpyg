@@ -464,7 +464,7 @@ class FilterGroupLayer(GroupLayer):
 # historical imports such as ``from synpyg.layer import CircleLayer`` working.
 _CATEGORY_EXPORTS = {
     "shapes": {
-        "CircleLayer", "RectangleLayer", "StarLayer", "PolygonLayer",
+        "CircleLayer", "RectangleLayer", "FilledRectangleLayer", "StarLayer", "PolygonLayer",
         "RegionLayer", "OutlineLayer", "AdvancedOutlineLayer",
         "CheckerBoardLayer", "CheckerboardLayer", "PlantLayer",
     },

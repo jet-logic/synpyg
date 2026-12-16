@@ -46,6 +46,35 @@ class RectangleLayer(Layer):
         super().__init__("rectangle", version="0.2", desc=desc, **kwargs)
 
 
+class FilledRectangleLayer(Layer):
+    """Filled rectangle with independent feathering and bevel controls.
+
+    This is distinct from ``RectangleLayer``: its native SIF type is
+    ``filled_rectangle`` and it stores separate X/Y feather values plus the
+    bevel and circular-bevel flag.
+    """
+
+    color = Param(Color)
+    point1 = Param(Vector)
+    point2 = Param(Vector)
+    feather_x = Param(Real)
+    feather_y = Param(Real)
+    bevel = Param(Real)
+    bev_circle = Param(Boolean, name="bevCircle")
+
+    @property
+    def keep_bevel_circular(self) -> Property:
+        """Friendly alias for Synfig's native ``bevCircle`` parameter."""
+        return self.bev_circle
+
+    @keep_bevel_circular.setter
+    def keep_bevel_circular(self, value: Any) -> None:
+        self.bev_circle = value
+
+    def __init__(self, desc="", **kwargs):
+        super().__init__("filled_rectangle", version="0.1", desc=desc, **kwargs)
+
+
 class _FillLayer(Layer):
     """Shared parameters for Synfig's filled geometric layers."""
 
@@ -316,7 +345,7 @@ CheckerboardLayer = CheckerBoardLayer
 
 
 __all__ = [
-    "CircleLayer", "RectangleLayer", "StarLayer", "PolygonLayer", "RegionLayer",
+    "CircleLayer", "RectangleLayer", "FilledRectangleLayer", "StarLayer", "PolygonLayer", "RegionLayer",
     "OutlineLayer", "AdvancedOutlineLayer", "CheckerBoardLayer", "CheckerboardLayer",
     "PlantLayer",
 ]

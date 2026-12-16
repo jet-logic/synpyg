@@ -24,6 +24,7 @@ from synpyg.shapes import (
     AdvancedOutlineLayer,
     CheckerBoardLayer,
     CircleLayer,
+    FilledRectangleLayer,
     OutlineLayer,
     PolygonLayer,
     RectangleLayer,
@@ -39,7 +40,7 @@ class LayerCategoryModuleTests(unittest.TestCase):
         groups = (
             ("synpyg.shapes", (
                 RegionLayer, OutlineLayer, AdvancedOutlineLayer, CircleLayer,
-                RectangleLayer, StarLayer, PolygonLayer, CheckerBoardLayer,
+                RectangleLayer, FilledRectangleLayer, StarLayer, PolygonLayer, CheckerBoardLayer,
             )),
             ("synpyg.transforms", (TranslateLayer, RotateLayer, ZoomLayer, StretchLayer)),
             ("synpyg.blurs", (MotionBlurLayer, BlurLayer, RadialBlurLayer)),
@@ -60,7 +61,7 @@ class LayerCategoryModuleTests(unittest.TestCase):
         from synpyg import layer as legacy
 
         categories = (
-            CircleLayer, RectangleLayer, StarLayer, PolygonLayer, RegionLayer,
+            CircleLayer, RectangleLayer, FilledRectangleLayer, StarLayer, PolygonLayer, RegionLayer,
             OutlineLayer, AdvancedOutlineLayer, CheckerBoardLayer,
             TranslateLayer, RotateLayer, ZoomLayer, StretchLayer,
             MotionBlurLayer, BlurLayer, RadialBlurLayer,
@@ -87,6 +88,7 @@ class LayerCategoryModuleTests(unittest.TestCase):
             "advanced_outline": AdvancedOutlineLayer,
             "circle": CircleLayer,
             "rectangle": RectangleLayer,
+            "filled_rectangle": FilledRectangleLayer,
             "star": StarLayer,
             "polygon": PolygonLayer,
             "checker_board": CheckerBoardLayer,
@@ -117,7 +119,7 @@ class LayerCategoryModuleTests(unittest.TestCase):
         canvas = Canvas()
         layers = [
             RegionLayer(), OutlineLayer(), AdvancedOutlineLayer(), CircleLayer(),
-            RectangleLayer(), StarLayer(), PolygonLayer(), CheckerBoardLayer(),
+            RectangleLayer(), FilledRectangleLayer(), StarLayer(), PolygonLayer(), CheckerBoardLayer(),
             TranslateLayer(), RotateLayer(), ZoomLayer(), StretchLayer(),
             MotionBlurLayer(), BlurLayer(), RadialBlurLayer(),
             ColorCorrectLayer(), ChromaKeyLayer(), LumaKeyLayer(),
@@ -210,6 +212,7 @@ class LayerCategoryModuleTests(unittest.TestCase):
     def test_category_factories_work_inside_groups(self):
         group = Canvas().add_group_layer()
         self.assertIsInstance(group.add_checker_board_layer(), CheckerBoardLayer)
+        self.assertIsInstance(group.add_filled_rectangle_layer(), FilledRectangleLayer)
         self.assertIsInstance(group.add_color_correct_layer(), ColorCorrectLayer)
         self.assertIsInstance(group.add_chroma_key_layer(), ChromaKeyLayer)
         self.assertIsInstance(group.add_luma_key_layer(), LumaKeyLayer)

@@ -283,6 +283,14 @@ class Grouping(Base):
         self._insert_layer(before, layer)
         return layer
 
+    def add_filled_rectangle_layer(self, *args, before: Base | None = None, **kwargs):
+        """Add a Synfig Filled Rectangle layer to this canvas or group."""
+        from .shapes import FilledRectangleLayer
+
+        layer = FilledRectangleLayer(*args, **kwargs)
+        self._insert_layer(before, layer)
+        return layer
+
     def add_region_layer(self, *args, before: Base | None = None, **kwargs):
         from .shapes import RegionLayer
 

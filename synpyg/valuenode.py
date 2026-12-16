@@ -248,6 +248,32 @@ class Stripes(_FixedNode):
             self.links["width"] = _link(width, Real.tag, "width")
 
 
+class TwoTone(_FixedNode):
+    """Build a two-stop gradient from two color links.
+
+    Synfig's Two-Tone conversion exposes ``color1`` and ``color2`` as
+    independent color-valued links and produces a Gradient from the first
+    color at position 0 to the second color at position 1.  Keeping this as a
+    ValueNode (rather than flattening it to a constant Gradient) preserves
+    animated colors and references.
+    """
+
+    node_type = "twotone"
+    allowed_types = ("gradient",)
+    link_types = {"color1": Color.tag, "color2": Color.tag}
+
+    def __init__(
+        self,
+        color1: object,
+        color2: object,
+        *,
+        type: str | None = "gradient",
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        self._set_links(type or "gradient", color1=color1, color2=color2)
+
+
 class GradientColor(_MathNode):
     """Sample a gradient at a real index to produce a color.
 
