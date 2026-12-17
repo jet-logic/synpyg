@@ -326,6 +326,35 @@ class GradientRotate(_MathNode):
         self.links["offset"] = _link(offset, Real.tag, "offset")
 
 
+class Linear(_MathNode):
+    """Represent Synfig's time-dependent linear ValueNode.
+
+    The node stores a value-typed ``slope`` and ``offset``. Evaluation is
+    performed by Synfig at the current canvas time; this class deliberately
+    preserves the links rather than trying to bake the result into a value.
+    """
+
+    node_type = "linear"
+    allowed_types = tuple(_MATH_TYPES)
+    main_links = ("slope", "offset")
+    link_names = ("slope", "offset")
+
+    def __init__(
+        self,
+        slope: object,
+        offset: object,
+        *,
+        type: str | None = None,
+        **kwargs: Any,
+    ) -> None:
+        super().__init__(**kwargs)
+        tag = self._init_type(type, (slope, offset))
+        if tag is None:
+            raise ValueError("linear needs a declared or inferable output type")
+        self.links["slope"] = _link(slope, tag, "slope")
+        self.links["offset"] = _link(offset, tag, "offset")
+
+
 class RadialComposite(_MathNode):
     """Represent a vector or color through radial/polar components.
 

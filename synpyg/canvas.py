@@ -339,13 +339,16 @@ class Canvas(Value, Grouping):
         attrs = {key: root_attrs[key] for key in explicit if key in root_attrs}
         attrs.update(self.__dict__.get("_extra_xml_attrs", {}))
         element = et.Element("canvas", attrs)
+        # Keep metadata and other opaque group-canvas elements (including
+        # nested <defs>) ahead of layers, where Synfig expects definitions to
+        # be available to the layer parameters that follow.
+        self._append_meta_xml(element, et)
         for child in self:
             if not isinstance(child, Layer):
                 raise TypeError(
                     f"Canvas children must be Layer instances, got {type(child).__name__}"
                 )
             element.append(child.to_xml_element(et))
-        self._append_meta_xml(element, et)
         return element
 
     def fill_time_range(self):

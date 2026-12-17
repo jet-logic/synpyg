@@ -234,14 +234,17 @@ sifs = """/mnt/SHARE/dev/synfig-1.5.5/synfig-studio/images/resize_transparent_ic
 """.strip().split()
 root = Root()
 ps = sorted([(Path(x).stat().st_size, x) for x in sifs])
-oks = err = 0
+oks = 0
+err = {}
 for s, x in ps:
     try:
         root.load_sif(x)
     except Exception as e:
         print(f"ER: {x}", e)
-        err += 1
+        err[x] = 1
     else:
         print(f"OK: {x}")
         oks += 1
-print(dict(OK=oks, ERR=err))
+print(dict(OK=oks, ERR=len(err)))
+for x in err.keys():
+    print(x)

@@ -1,3 +1,4 @@
+from copy import deepcopy
 from typing import TYPE_CHECKING, Any, ClassVar, Optional, Self
 from collections.abc import Mapping
 from . import kinds
@@ -562,6 +563,17 @@ class SplinePoint:
             else split_tangent
         )
 
+    def _state(self):
+        """Return the editable, concrete part of this point's state."""
+        return (
+            self.vertex.data,
+            self.tangent1.data,
+            self.tangent2.data,
+            self.width.data,
+            self.origin.data,
+            self.split_tangent.data,
+        )
+
     @classmethod
     def coerce(cls, value):
         if isinstance(value, cls):
@@ -580,6 +592,17 @@ class SplinePoint:
         )
 
     def to_xml_element(self, et):
+        # SIF permits animated and linked components inside a BLinePoint.
+        # The public SplinePoint API currently exposes their first concrete
+        # sample, so keep the source composite verbatim until the point is
+        # edited. This avoids flattening or losing those richer components.
+        source = self.__dict__.get("_source_xml")
+        if (
+            source is not None
+            and self.__dict__.get("_source_state") == self._state()
+        ):
+            return deepcopy(source)
+
         # Synfig's composite representation preserves split handles.
         element = et.Element("composite", {"type": "bline_point"})
         point = et.SubElement(element, "point")
@@ -657,7 +680,9 @@ class Spline(Value):
             attrs["loop"] = "true"
         element = et.Element("bline", attrs)
         for point in self.points:
-            entry = et.SubElement(element, "entry")
+            entry = et.SubElement(
+                element, "entry", getattr(point, "_entry_attrs", {})
+            )
             entry.append(point.to_xml_element(et))
         return element
 

@@ -116,6 +116,7 @@ from .valuenode import (
     Exp,
     GradientColor,
     GradientRotate,
+    Linear,
     Logarithm,
     Multiply,
     Not,
@@ -191,6 +192,8 @@ _LAYER_TYPES: dict[str, type[Layer]] = {
     "advanced_outline": AdvancedOutlineLayer,
     "checker_board": CheckerBoardLayer,
     "motion_blur": MotionBlurLayer,
+    # Synfig's native plugin spelling is capitalized in some project files.
+    "MotionBlur": MotionBlurLayer,
     "blur": BlurLayer,
     "radial_blur": RadialBlurLayer,
     "colorcorrect": ColorCorrectLayer,
@@ -255,6 +258,7 @@ _NODE_TYPES = {
         TwoTone,
         GradientColor,
         GradientRotate,
+        Linear,
         Composite,
         RadialComposite,
         Exp,
@@ -383,7 +387,22 @@ def _parse_color(element: ET.Element, *, where: str, **identity) -> Color:
     return Color(rgba, **identity)
 
 
-def _parse_spline_point(element: ET.Element, *, where: str) -> SplinePoint:
+def _first_sample(value: Any, value_type: type[Value]) -> Value | None:
+    """Get the first concrete sample of a type from a value or animation."""
+    if isinstance(value, value_type):
+        return value
+    if isinstance(value, Animated) and value.kind.value_type is value_type:
+        first = value.waypoints.first
+        if first is not None:
+            sample = first.__dict__.get("value")
+            if isinstance(sample, value_type):
+                return sample
+    return None
+
+
+def _parse_spline_point(
+    element: ET.Element, *, where: str, fps: float
+) -> SplinePoint:
     if element.tag != "composite" or element.get("type") != "bline_point":
         raise SIFParseError(f"{where}: expected <composite type='bline_point'>")
 
@@ -399,9 +418,11 @@ def _parse_spline_point(element: ET.Element, *, where: str) -> SplinePoint:
     )
 
     point_name = fields["point"]
-    point_value = _wrapped_value(element, point_name, where=where, fps=24.0)
-    if not isinstance(point_value, Vector):
+    point_value = _wrapped_value(element, point_name, where=where, fps=fps)
+    vertex = _first_sample(point_value, Vector)
+    if vertex is None:
         raise SIFParseError(f"{_path(where, point_name)}: expected vector")
+    preserve_source = isinstance(point_value, Animated)
 
     tangents: dict[str, tuple[float, float]] = {}
     tangent_encodings: dict[str, str] = {}
@@ -421,20 +442,23 @@ def _parse_spline_point(element: ET.Element, *, where: str) -> SplinePoint:
 
         # Synfig files use direct vectors, older radius/theta wrappers, and
         # radial_composite ValueNodes for BLine tangent handles.
-        if child_tags == ["vector"]:
+        if child_tags in (["vector"], ["animated"]):
             tangent_value = _parse_any_value(
-                tangent[0], fps=24.0, where=_path(tangent_where, "vector")
+                tangent[0], fps=fps,
+                where=_path(tangent_where, tangent[0].tag),
             )
-            if not isinstance(tangent_value, Vector):
+            tangent_vector = _first_sample(tangent_value, Vector)
+            if tangent_vector is None:
                 raise SIFParseError(f"{tangent_where}: expected vector tangent")
-            tangents[name] = tangent_value.data
-            tangent_encodings[name] = "vector"
+            tangents[name] = tangent_vector.data
+            tangent_encodings[name] = "vector" if child_tags == ["vector"] else "animated"
+            preserve_source |= isinstance(tangent_value, Animated)
         elif len(child_tags) == 2 and set(child_tags) == {"radius", "theta"}:
             radius = _wrapped_scalar(
-                tangent, "radius", where=tangent_where, fps=24.0
+                tangent, "radius", where=tangent_where, fps=fps
             )
             theta = _wrapped_scalar(
-                tangent, "theta", where=tangent_where, fps=24.0
+                tangent, "theta", where=tangent_where, fps=fps
             )
             radians = math.radians(theta)
             tangents[name] = (
@@ -445,7 +469,7 @@ def _parse_spline_point(element: ET.Element, *, where: str) -> SplinePoint:
         elif child_tags == ["radial_composite"]:
             radial = _parse_any_value(
                 tangent[0],
-                fps=24.0,
+                fps=fps,
                 where=_path(tangent_where, "radial_composite"),
             )
             if (
@@ -480,21 +504,32 @@ def _parse_spline_point(element: ET.Element, *, where: str) -> SplinePoint:
     width_name = fields["width"]
     origin_name = fields["origin"]
     split_name = fields["split"]
-    width = _wrapped_scalar(element, width_name, where=where, fps=24.0)
-    origin = _wrapped_scalar(element, origin_name, where=where, fps=24.0)
+    width_value = _wrapped_value(element, width_name, where=where, fps=fps)
+    origin_value = _wrapped_value(element, origin_name, where=where, fps=fps)
+    width_sample = _first_sample(width_value, Real)
+    origin_sample = _first_sample(origin_value, Real)
+    if width_sample is None:
+        raise SIFParseError(f"{_path(where, width_name)}: expected real")
+    if origin_sample is None:
+        raise SIFParseError(f"{_path(where, origin_name)}: expected real")
+    width = width_sample.data
+    origin = origin_sample.data
+    preserve_source |= isinstance(width_value, Animated) or isinstance(origin_value, Animated)
     split_nodes = element.findall(split_name)
     split = None
     if split_nodes:
         if len(split_nodes) != 1 or len(split_nodes[0]) != 1:
             raise SIFParseError(f"{where}: malformed <{split_name}> value")
         split_where = _path(where, split_name)
-        parsed_split = _parse_any_value(split_nodes[0][0], fps=24.0, where=split_where)
-        if not isinstance(parsed_split, Boolean):
+        parsed_split = _parse_any_value(split_nodes[0][0], fps=fps, where=split_where)
+        split_sample = _first_sample(parsed_split, Boolean)
+        if split_sample is None:
             raise SIFParseError(f"{split_where}: expected bool")
-        split = parsed_split.data
+        split = split_sample.data
+        preserve_source |= isinstance(parsed_split, Animated)
 
     point = SplinePoint(
-        point_value.data,
+        vertex.data,
         tangent1,
         tangent2,
         width,
@@ -506,6 +541,9 @@ def _parse_spline_point(element: ET.Element, *, where: str) -> SplinePoint:
     point._tangent_encodings = tangent_encodings
     point._tangent_nodes = tangent_nodes
     point._tangent_presence = tangent_presence
+    if preserve_source:
+        point._source_xml = copy.deepcopy(element)
+        point._source_state = point._state()
     return point
 
 
@@ -557,7 +595,7 @@ def _parse_value_inner(element: ET.Element, *, fps: float, where: str) -> Value 
     identity = _identity(element)
 
     if tag == "canvas":
-        return _parse_canvas_value(element, where=where)
+        return _parse_canvas_value(element, where=where, fps=fps)
     if tag == "animated":
         return _parse_animated(element, fps=fps, where=where)
     if tag in _NODE_TYPES:
@@ -665,7 +703,11 @@ def _parse_value_inner(element: ET.Element, *, fps: float, where: str) -> Value 
         for index, entry in enumerate(element.findall("entry")):
             if len(entry) != 1:
                 raise SIFParseError(f"{where}/entry[{index + 1}]: expected one child")
-            points.append(_parse_spline_point(entry[0], where=f"{where}/entry[{index + 1}]"))
+            point = _parse_spline_point(
+                entry[0], where=f"{where}/entry[{index + 1}]", fps=fps
+            )
+            point._entry_attrs = dict(entry.attrib)
+            points.append(point)
         return Spline(points, loop=element.get("loop", "false").lower() == "true", **identity)
 
     if value_type is WidthPointList:
@@ -896,7 +938,9 @@ def _parse_value_node(element: ET.Element, *, fps: float, where: str) -> Value:
     return node
 
 
-def _parse_canvas_value(element: ET.Element, *, where: str) -> Canvas:
+def _parse_canvas_value(
+    element: ET.Element, *, where: str, fps: float
+) -> Canvas:
     use = element.get("use")
     if use is not None:
         if not use:
@@ -910,7 +954,9 @@ def _parse_canvas_value(element: ET.Element, *, where: str) -> Canvas:
         }
         return canvas
 
-    canvas = Canvas()
+    # A group canvas inherits the containing canvas's frame rate unless it
+    # explicitly declares its own.
+    canvas = Canvas(fps=fps)
     attr_fields, _ = _field_maps(Canvas)
     ordered_names = ("version", "width", "height", "fps", "id", "guid", "begin-time", "end-time", "view-box")
     explicit = set()
@@ -936,9 +982,15 @@ def _parse_canvas_value(element: ET.Element, *, where: str) -> Canvas:
         child_where = f"{where}/{child.tag}[{index + 1}]"
         if child.tag == "layer":
             canvas.append_child(_parse_layer(child, fps=canvas.fps, where=child_where))
-        elif child.tag == "defs":
-            raise SIFParseError(f"{child_where}: defs inside a group canvas are not supported")
         else:
+            # Group-canvas metadata, keyframes, and especially local <defs>
+            # are retained as opaque XML. The current Canvas model only
+            # exposes the root document's exported definitions, but these
+            # elements must survive a load/save cycle unchanged.
+            if child.tag == "meta":
+                name = child.get("name")
+                if name:
+                    canvas.meta[name] = child.get("content", child.text or "")
             canvas._extra_xml_elements.append(copy.deepcopy(child))
     return canvas
 
