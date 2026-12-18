@@ -422,9 +422,64 @@ def _first_sample(value: Any, value_type: type[Value]) -> Value | None:
     return None
 
 
+def _parse_legacy_spline_point(
+    element: ET.Element, *, where: str, fps: float
+) -> SplinePoint:
+    """Parse Synfig's older positional ``bline_point`` value layout."""
+    vertex_value = _wrapped_value(element, "vertex", where=where, fps=fps)
+    vertex = _first_sample(vertex_value, Vector)
+    if vertex is None:
+        raise SIFParseError(f"{_path(where, 'vertex')}: expected vector")
+
+    tangent_value = _wrapped_value(element, "t1", where=where, fps=fps)
+    tangent = _first_sample(tangent_value, Vector)
+    if tangent is None:
+        raise SIFParseError(f"{_path(where, 't1')}: expected vector")
+
+    # This legacy layout has one tangent handle, shared by both sides.
+    width = _wrapped_scalar(element, "width", where=where, fps=fps)
+    origin = _wrapped_scalar(element, "origin", where=where, fps=fps)
+    return SplinePoint(
+        vertex.data,
+        tangent.data,
+        tangent.data,
+        width,
+        origin,
+        split_tangent=False,
+    )
+
+
 def _parse_spline_point(
     element: ET.Element, *, where: str, fps: float
 ) -> SplinePoint:
+    # Some older files wrap a linked, positional BLinePoint in a ``greyed``
+    # ValueNode. Decode its concrete payload for the public API, but retain
+    # the complete original node so an untouched point serializes losslessly.
+    source_element = element
+    legacy_element = None
+    if element.tag == "greyed" and element.get("type") == "bline_point":
+        link = _child(element, "link", where=where)
+        if len(link) != 1 or link[0].tag != "bline_point":
+            raise SIFParseError(
+                f"{_path(where, 'link')}: expected one legacy <bline_point> value"
+            )
+        legacy_element = link[0]
+    elif element.tag == "bline_point":
+        legacy_element = element
+
+    if legacy_element is not None:
+        legacy_where = (
+            _path(_path(where, "link"), "bline_point")
+            if legacy_element is not element
+            else where
+        )
+        point = _parse_legacy_spline_point(
+            legacy_element, where=legacy_where, fps=fps
+        )
+        point._source_xml = copy.deepcopy(source_element)
+        point._source_state = point._state()
+        return point
+
     if element.tag != "composite" or element.get("type") != "bline_point":
         raise SIFParseError(f"{where}: expected <composite type='bline_point'>")
 
@@ -452,8 +507,21 @@ def _parse_spline_point(
         point_value = _wrapped_value(element, point_name, where=where, fps=fps)
         vertex = _first_sample(point_value, Vector)
         if vertex is None:
-            raise SIFParseError(f"{_path(where, point_name)}: expected vector")
-        preserve_source = isinstance(point_value, Animated)
+            if (
+                isinstance(point_value, ValueNode)
+                and point_value.output_type == "vector"
+            ):
+                # A vector-producing ValueNode may depend on linked values
+                # (for example a radial_composite whose radius/theta are
+                # references). It cannot be reduced to a concrete point at
+                # parse time; expose a neutral API value and preserve the
+                # original composite until the point is edited.
+                vertex = Vector((0.0, 0.0))
+                preserve_source = True
+            else:
+                raise SIFParseError(f"{_path(where, point_name)}: expected vector")
+        else:
+            preserve_source = isinstance(point_value, Animated)
 
     tangents: dict[str, tuple[float, float]] = {}
     tangent_encodings: dict[str, str] = {}

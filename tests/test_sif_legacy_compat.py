@@ -4,7 +4,7 @@ import unittest
 from xml.etree import ElementTree as ET
 
 from synpyg import parse_sif
-from synpyg.value import DashItemList, Spline
+from synpyg.value import DashItemList, Spline, Vector
 
 
 class SIFLegacyCompatibilityTests(unittest.TestCase):
@@ -121,6 +121,76 @@ class SIFLegacyCompatibilityTests(unittest.TestCase):
         self.assertIn('<scale type="vector">', saved)
         self.assertIn("<entry />", saved)
         self.assertEqual(len(reparsed.first_child().bline.value.points), 2)
+
+    def test_greyed_legacy_bline_point_is_decoded_and_round_trips(self):
+        source = """<canvas version="1.2">
+          <layer type="outline" version="0.3">
+            <param name="bline"><bline type="bline_point" loop="true">
+              <entry><greyed type="bline_point">
+                <link><bline_point>
+                  <vertex><vector><x>3</x><y>4</y></vector></vertex>
+                  <t1><vector><x>1</x><y>2</y></vector></t1>
+                  <width><real value="1.25" /></width>
+                  <origin><real value="0.25" /></origin>
+                </bline_point></link>
+              </greyed></entry>
+            </bline></param>
+          </layer>
+        </canvas>"""
+
+        canvas, saved, reparsed = self.round_trip(source)
+        point = canvas.first_child().bline.value.points[0]
+        self.assertEqual(point.vertex.data, (3.0, 4.0))
+        self.assertEqual(point.tangent1.data, (1.0, 2.0))
+        self.assertEqual(point.tangent2.data, (1.0, 2.0))
+        self.assertEqual(point.width.data, 1.25)
+        self.assertEqual(point.origin.data, 0.25)
+        self.assertFalse(point.split_tangent.data)
+        self.assertIn('<greyed type="bline_point">', saved)
+
+        restored = reparsed.first_child().bline.value.points[0]
+        self.assertEqual(restored.vertex.data, (3.0, 4.0))
+        self.assertEqual(restored.tangent1.data, (1.0, 2.0))
+
+        # Editing the point intentionally replaces the preserved source node
+        # with the model's ordinary editable BLinePoint representation.
+        point.vertex = Vector((9, 8))
+        edited = canvas.to_xml_element(ET)
+        self.assertIsNotNone(
+            edited.find("layer/param[@name='bline']/bline/entry/composite")
+        )
+        self.assertIsNone(
+            edited.find("layer/param[@name='bline']/bline/entry/greyed")
+        )
+
+    def test_referenced_radial_composite_bline_vertex_is_preserved(self):
+        source = """<canvas version="1.2">
+          <defs>
+            <real id="radius" value="2" />
+            <angle id="theta" value="45" />
+          </defs>
+          <layer type="outline" version="0.3">
+            <param name="bline"><bline type="bline_point">
+              <entry><composite type="bline_point">
+                <point><radial_composite type="vector"
+                  radius=":radius" theta=":theta" /></point>
+                <width><real value="1" /></width>
+                <origin><real value="0.5" /></origin>
+                <split><bool value="false" /></split>
+                <t1><vector><x>0</x><y>0</y></vector></t1>
+              </composite></entry>
+            </bline></param>
+          </layer>
+        </canvas>"""
+
+        canvas, saved, reparsed = self.round_trip(source)
+        point = canvas.first_child().bline.value.points[0]
+        self.assertEqual(point.vertex.data, (0.0, 0.0))
+        self.assertIn('<radial_composite type="vector"', saved)
+        self.assertIn('radius=":radius"', saved)
+        self.assertIn('theta=":theta"', saved)
+        restored = reparsed.first_child().bline.value.points[0]
+        self.assertEqual(restored.vertex.data, (0.0, 0.0))
 
     def test_legacy_vector_in_bline_param_is_preserved_as_raw_xml(self):
         source = """<canvas version="1.2">
