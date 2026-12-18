@@ -50,7 +50,11 @@ class Layer(WithFields, WithXML, Base):
         attrs.update(self.__dict__.get("_extra_xml_attrs", {}))
         element = et.Element("layer", attrs)
         for _, prop in self._enum_params():
-            if prop.has_value or prop.__dict__.get("_empty_xml_element") is not None:
+            if (
+                prop.has_value
+                or prop.__dict__.get("_empty_xml_element") is not None
+                or prop.__dict__.get("_raw_xml_element") is not None
+            ):
                 element.append(prop.to_xml_element(et))
         return element
 

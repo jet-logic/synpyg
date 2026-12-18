@@ -86,6 +86,9 @@ class Property(WithXML):
         if not self.name:
             raise ValueError("Property has no name")
         if self.value is None:
+            raw_element = self.__dict__.get("_raw_xml_element")
+            if raw_element is not None:
+                return deepcopy(raw_element)
             empty_element = self.__dict__.get("_empty_xml_element")
             if empty_element is not None:
                 return deepcopy(empty_element)

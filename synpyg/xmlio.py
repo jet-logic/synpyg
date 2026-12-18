@@ -317,6 +317,28 @@ class _RawParameter(Property):
         return copy.deepcopy(self._element)
 
 
+class _OpaqueValueNode(ValueNode):
+    """An unsupported typed ValueNode preserved without interpreting its links."""
+
+    def __init__(self, element: ET.Element):
+        super().__init__(**_identity(element))
+        self.node_type = element.tag
+        self._output_type = element.get("type")
+        self._source_xml = copy.deepcopy(element)
+        # Synfig's exported <reference> form stores its target in an attribute.
+        # Retain that edge for reference validation even though the node itself
+        # remains opaque and is serialized from its original XML.
+        if element.tag == "reference" and element.get("link"):
+            self.links["link"] = Ref(element.get("link"))
+
+    @property
+    def output_type(self) -> str | None:
+        return self._output_type
+
+    def to_xml_element(self, et):
+        return copy.deepcopy(self._source_xml)
+
+
 def _path(parent: str, child: str) -> str:
     return f"{parent}/{child}" if parent else child
 
@@ -418,11 +440,20 @@ def _parse_spline_point(
     )
 
     point_name = fields["point"]
-    point_value = _wrapped_value(element, point_name, where=where, fps=fps)
-    vertex = _first_sample(point_value, Vector)
-    if vertex is None:
-        raise SIFParseError(f"{_path(where, point_name)}: expected vector")
-    preserve_source = isinstance(point_value, Animated)
+    point_nodes = element.findall(point_name)
+    if not point_nodes and element.get(point_name) is not None:
+        # Some Synfig versions serialize a point's exported/linked source in
+        # the composite attribute instead of a nested <point> value. The
+        # public SplinePoint API requires a concrete vector, so expose a
+        # neutral placeholder and retain the original composite until edited.
+        vertex = Vector((0.0, 0.0))
+        preserve_source = True
+    else:
+        point_value = _wrapped_value(element, point_name, where=where, fps=fps)
+        vertex = _first_sample(point_value, Vector)
+        if vertex is None:
+            raise SIFParseError(f"{_path(where, point_name)}: expected vector")
+        preserve_source = isinstance(point_value, Animated)
 
     tangents: dict[str, tuple[float, float]] = {}
     tangent_encodings: dict[str, str] = {}
@@ -493,6 +524,23 @@ def _parse_spline_point(
                 tangents[name] = (0.0, 0.0)
             tangent_encodings[name] = "radial_composite"
             tangent_nodes[name] = radial
+        elif len(child_tags) == 1:
+            # Tangent handles may themselves be typed vector ValueNodes (for
+            # example <scale type="vector">...). Keep their source composite
+            # intact; the concrete SplinePoint view uses a neutral placeholder.
+            tangent_value = _parse_any_value(
+                tangent[0], fps=fps,
+                where=_path(tangent_where, tangent[0].tag),
+            )
+            if isinstance(tangent_value, ValueNode) and tangent_value.output_type == "vector":
+                tangents[name] = (0.0, 0.0)
+                tangent_encodings[name] = "value_node"
+                preserve_source = True
+            else:
+                raise SIFParseError(
+                    f"{tangent_where}: expected a direct vector, radius/theta pair, "
+                    "or vector-producing ValueNode"
+                )
         else:
             raise SIFParseError(
                 f"{tangent_where}: expected a direct vector, radius/theta pair, "
@@ -558,20 +606,31 @@ def _parse_width_point(element: ET.Element, *, where: str) -> WidthPoint:
             raise SIFParseError(f"{_path(where, name)}: expected {expected.tag}")
         return value.data
 
+    def optional_scalar(name: str, default: float):
+        matches = element.findall(name)
+        if not matches:
+            return default
+        if len(matches) != 1:
+            raise SIFParseError(f"{where}: expected at most one <{name}> child")
+        return scalar(name)
+
     return WidthPoint(
         scalar("position"),
         scalar("width"),
         scalar("side_before", True),
         scalar("side_after", True),
-        scalar("lower_bound"),
-        scalar("upper_bound"),
+        optional_scalar("lower_bound", 0.0),
+        optional_scalar("upper_bound", 1.0),
         guid=element.get("guid", ""),
     )
 
 
 def _parse_dash_item(element: ET.Element, *, where: str) -> DashItem:
-    if element.tag != "composite" or element.get("type") != "dash_item":
-        raise SIFParseError(f"{where}: expected <composite type='dash_item'>")
+    if element.tag == "composite":
+        if element.get("type") != "dash_item":
+            raise SIFParseError(f"{where}: expected <composite type='dash_item'>")
+    elif element.tag != "dash_item":
+        raise SIFParseError(f"{where}: expected <dash_item> or <composite type='dash_item'>")
 
     def scalar(name: str, integer: bool = False):
         value = _wrapped_value(element, name, where=where, fps=24.0)
@@ -646,6 +705,11 @@ def _parse_value_inner(element: ET.Element, *, fps: float, where: str) -> Value 
 
     value_type = _VALUE_TYPES.get(tag)
     if value_type is None:
+        # These ValueNode encodings are used by real Synfig files but do not
+        # yet have dedicated editable model classes. Preserve them opaquely
+        # when their declared output type lets Property validate the value.
+        if tag in {"greyed", "repeat_gradient", "reference"}:
+            return _OpaqueValueNode(element)
         raise UnsupportedValueError(f"{where}: unsupported value element <{tag}>")
 
     if value_type is String:
@@ -701,6 +765,13 @@ def _parse_value_inner(element: ET.Element, *, fps: float, where: str) -> Value 
     if value_type is Spline:
         points = []
         for index, entry in enumerate(element.findall("entry")):
+            if len(entry) == 0:
+                point = SplinePoint()
+                point._raw_entry_xml = copy.deepcopy(entry)
+                point._source_state = point._state()
+                point._entry_attrs = dict(entry.attrib)
+                points.append(point)
+                continue
             if len(entry) != 1:
                 raise SIFParseError(f"{where}/entry[{index + 1}]: expected one child")
             point = _parse_spline_point(
@@ -744,6 +815,17 @@ def _parse_value_inner(element: ET.Element, *, fps: float, where: str) -> Value 
         return Matrix([float(_text(entry, where=f"{where}/e[{i + 1}]")) for i, entry in enumerate(entries)], **identity)
 
     if value_type is List:
+        if len(element) and all(child.tag == "dash_item" for child in element):
+            items = [
+                _parse_dash_item(child, where=f"{where}/dash_item[{index + 1}]")
+                for index, child in enumerate(element)
+            ]
+            result = DashItemList(items)
+            # Older Synfig files wrapped dash items in <list> rather than the
+            # newer <dilist><entry><composite ...> representation.
+            result._source_xml = copy.deepcopy(element)
+            result._source_state = result._state()
+            return result
         return List([_parse_any_value(child, fps=fps, where=f"{where}/{child.tag}") for child in element], **identity)
 
     if value_type is DynamicList:
@@ -1125,6 +1207,16 @@ def _parse_layer(element: ET.Element, *, fps: float, where: str) -> Layer:
         value_element = param_element[0]
         try:
             value = _parse_any_value(value_element, fps=fps, where=f"{param_where}/{value_element.tag}")
+            # A few older Synfig builds wrote an empty/default vector into the
+            # BLine parameter. It is not a Spline, so retain that parameter as
+            # raw XML instead of trying to coerce the vector into Spline.
+            if (
+                isinstance(field, Param)
+                and field.kind.value_type is Spline
+                and isinstance(value, Vector)
+            ):
+                prop._raw_xml_element = copy.deepcopy(param_element)
+                continue
             prop.set_value(value)
         except (TypeError, ValueError, SIFParseError) as exc:
             raise SIFParseError(f"{param_where}: {exc}") from exc

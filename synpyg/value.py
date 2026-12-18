@@ -680,6 +680,13 @@ class Spline(Value):
             attrs["loop"] = "true"
         element = et.Element("bline", attrs)
         for point in self.points:
+            raw_entry = getattr(point, "_raw_entry_xml", None)
+            if (
+                raw_entry is not None
+                and getattr(point, "_source_state", None) == point._state()
+            ):
+                element.append(deepcopy(raw_entry))
+                continue
             entry = et.SubElement(
                 element, "entry", getattr(point, "_entry_attrs", {})
             )
@@ -836,7 +843,25 @@ class DashItemList(Value):
     def loop(self):
         return self.data[1]
 
+    def _state(self):
+        return (
+            tuple(
+                (
+                    item.offset.data,
+                    item.length.data,
+                    item.side_before.data,
+                    item.side_after.data,
+                    item.guid,
+                )
+                for item in self.items
+            ),
+            self.loop,
+        )
+
     def to_xml_element(self, et):
+        source = self.__dict__.get("_source_xml")
+        if source is not None and self.__dict__.get("_source_state") == self._state():
+            return deepcopy(source)
         attrs = {"type": "dash_item", **self._xml_attrs()}
         if self.loop:
             attrs["loop"] = "true"
