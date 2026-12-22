@@ -37,13 +37,19 @@ def _check_targets(prop: Any) -> tuple:
     reported with a clear message before anything has been changed.
     """
     items = tuple(prop) if isinstance(prop, (list, tuple)) else (prop,)
+    if not items:
+        raise ValueError("To/Add needs at least one target")
+
     for item in items:
         if not callable(getattr(item, "add_keyframe", None)):
             raise TypeError(
                 "To/Add target must be an Animated (or a list/tuple of them), "
                 f"got {type(item).__name__}"
             )
-    return items
+
+    # A repeated reference must receive one edit, not one edit per occurrence.
+    # Keep the caller's order while comparing targets by identity.
+    return tuple({id(item): item for item in items}.values())
 
 
 def _check_to_kwargs(kwargs: dict, reserved: tuple = _RESERVED_TO_KWARGS) -> None:

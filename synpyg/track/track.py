@@ -142,6 +142,9 @@ class Track:
     __ilshift__ = __lshift__  # track <<= action
 
     def __matmul__(self, offset: float):  # track @ offset
+        # Validate before multiplying: bool is an int subclass, so True * 1.0
+        # would otherwise become 1.0 and bypass check_time's bool rejection.
+        offset = check_time(offset, "offset")
         return self.sub(offset * 1.0)
 
 

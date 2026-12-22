@@ -14,6 +14,18 @@ def _blank(cls):
     return obj
 
 
+def _restore_attrs(obj, attrs):
+    """Restore copied state the way ``copy``/``pickle`` do by default.
+
+    Instance attributes go straight into ``__dict__``, bypassing subclass
+    descriptors and ``__setattr__``, which may reject or re-wrap stored values.
+    """
+    dict_attrs, slot_attrs = attrs
+    obj.__dict__.update(dict_attrs)
+    for name, value in slot_attrs.items():
+        object.__setattr__(obj, name, value)
+
+
 def _append_raw(parent, child):
     """O(1) append of a detached node, without validation."""
     child._attach(parent._end._prev, parent._end, parent)
@@ -48,27 +60,32 @@ class Base:
         else:
             self._next = node
             node._prev = self
-            # assert self._parent is node._parent or node._parent is self , f"{self._parent} {node._parent}"
 
     def _detach(self):
         if isinstance(self, End):
             raise RuntimeError("cannot remove a sentinel")
         end = self._end
         prev = self._prev
-        next = end._next
+        next_link = end._next
         if prev is not None:
-            if next is None:
+            if next_link is None:
                 raise RuntimeError("missing next link")
-            prev._link_next(next)
+            prev._link_next(next_link)
         self._prev = end._next = self._parent = None
         return self
 
-    def _attach(self, prev: "Base", next: "Base", parent: "Node"):
+    def _attach(self, prev: "Base", next_node: "Base", parent: "Node"):
         start = self._start
         end = self._end
         self._parent = parent
         prev._link_next(start)
-        end._link_next(next)
+        end._link_next(next_node)
+
+    # -- Leaf traversal ----------------------------------------------------------
+
+    def iter_descendants_preorder(self):
+        """A leaf has no descendants; :class:`Node` overrides this."""
+        return iter(())
 
     # -- Parent / ancestry queries -----------------------------------------------
 
@@ -119,12 +136,14 @@ class Base:
     # -- Sibling queries ---------------------------------------------------------
 
     def next_sibling(self):
-        next = self._end._next
-        if next is not None:
-            if isinstance(next, End):
-                assert next._parent is self._parent, f"{next._parent} {self._parent}"
+        next_node = self._end._next
+        if next_node is not None:
+            if isinstance(next_node, End):
+                assert (
+                    next_node._parent is self._parent
+                ), f"{next_node._parent} {self._parent}"
                 return None
-            return next
+            return next_node
 
     def previous_sibling(self):
         prev = self._prev
@@ -176,7 +195,31 @@ class Base:
     # sibling count / nesting depth are not limited by the recursion limit.
 
     def _own_attrs(self):
-        return {k: v for k, v in vars(self).items() if k not in _LINKS}
+        """Return user state, including initialized slots from every subclass.
+
+        Link fields are rebuilt by the tree snapshot machinery and must never
+        be copied as ordinary attributes.
+        """
+        attrs = {k: v for k, v in vars(self).items() if k not in _LINKS}
+        slot_attrs = {}
+        for cls in type(self).__mro__:
+            slots = cls.__dict__.get("__slots__", ())
+            if isinstance(slots, str):
+                slots = (slots,)
+            for name in slots:
+                if name in ("__dict__", "__weakref__"):
+                    continue
+                # Python mangles private slot names when the class is created.
+                if name.startswith("__") and not name.endswith("__"):
+                    name = f"_{cls.__name__.lstrip('_')}{name}"
+                if name in _LINKS:
+                    continue
+                try:
+                    slot_attrs[name] = getattr(self, name)
+                except AttributeError:
+                    # An uninitialized slot has no state to preserve.
+                    pass
+        return attrs, slot_attrs
 
     def _iter_children(self):
         return iter(())
@@ -206,8 +249,7 @@ class Base:
         for (pi, _), c in zip(items, copies[1:]):
             _append_raw(copies[pi], c)
         for n, c in zip(nodes, copies):
-            for k, v in n._own_attrs().items():
-                c.__dict__[k] = copy.deepcopy(v, memo)
+            _restore_attrs(c, copy.deepcopy(n._own_attrs(), memo))
         return copies[0]
 
     def __reduce__(self):
@@ -220,17 +262,16 @@ class Base:
 
     def __setstate__(self, state):
         attrs, entries = state
-        self.__dict__.update(attrs)
+        _restore_attrs(self, attrs)
         built = [self]
         for cls, a, pi in entries:
             c = _blank(cls)
-            c.__dict__.update(a)
+            _restore_attrs(c, a)
             _append_raw(built[pi], c)
             built.append(c)
 
 
 class Node(Base):
-    # _tail: "End" = None
 
     # -- Construction & iteration hooks ------------------------------------------
 
@@ -251,24 +292,20 @@ class Node(Base):
     # -- Child queries -----------------------------------------------------------
 
     def first_child(self):
-        #  P  c ... ^P
-        #  P  C ^C ... ^P
-        #  P ^P
-        next = self._next
+        #  P  c ... ^P,  P  C ^C ... ^P,  P ^P
+        next_node = self._next
         end = self._end
-        if next is end:
+        if next_node is end:
             return None
-        if next is None:
+        if next_node is None:
             raise RuntimeError("next expected")  # pragma: no cover
-        if next._parent is not self:
+        if next_node._parent is not self:
             raise RuntimeError("unexpected parent")  # pragma: no cover
-        assert not isinstance(next, End)
-        return next
+        assert not isinstance(next_node, End)
+        return next_node
 
     def last_child(self):
-        #  P  ... c  ^P
-        #  P  ... C ^C  ^P
-        #  P ^P
+        #  P  ... c  ^P,  P  ... C ^C  ^P,  P ^P
         prev = self._end._prev
         if prev is not self:
             assert prev is not None
@@ -282,9 +319,12 @@ class Node(Base):
                 break
             assert cur._parent is not cur
             assert cur._parent is self
-            next = cur._end._next
+            next_node = cur._end._next
+            assert not isinstance(cur, End)
+            # Base-derived leaves are valid children too; only Node instances
+            # can themselves contain children.
             yield cur
-            cur = next
+            cur = next_node
 
     def __iter__(self):
         cur = self._next
@@ -294,9 +334,9 @@ class Node(Base):
                 break
             assert cur._parent is not cur
             assert cur._parent is self
-            next = cur._end._next
+            next_node = cur._end._next
             yield cur
-            cur = next
+            cur = next_node
 
     # -- Traversal queries -------------------------------------------------------
 
@@ -432,7 +472,6 @@ class End(Base):
     # -- Sibling query overrides -------------------------------------------------
 
     def previous_sibling(self):
-        # return self._parent.previous_sibling()
         return self._start.previous_sibling()
 
     def next_sibling(self):
